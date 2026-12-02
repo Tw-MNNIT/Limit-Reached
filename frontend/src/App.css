@@ -5586,3 +5586,126 @@ body {
   min-height: 0;
   overflow-y: auto;
 }
+.memory-card-labels {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.memory-timeline-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
+.memory-timeline-status.current {
+  background: rgba(46, 160, 100, 0.12);
+  color: #65c995;
+  border-color: rgba(46, 160, 100, 0.25);
+}
+
+.memory-timeline-status.historical {
+  background: rgba(150, 150, 150, 0.12);
+  color: #aaa;
+  border-color: rgba(150, 150, 150, 0.25);
+}
+
+.memory-timeline-status.conflict {
+  background: rgba(220, 90, 70, 0.12);
+  color: #f08b7b;
+  border-color: rgba(220, 90, 70, 0.25);
+}
+
+.memory-timeline-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+  font-size: 11px;
+  color: var(--joi-text-muted);
+}
+
+
+/* JOI tool confirmation cards */
+
+.joi-pending-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.joi-action-card {
+  padding: 14px;
+  border: 1px solid var(--border-color, #dedee5);
+  border-radius: 12px;
+  background: var(--card-background, rgba(128, 128, 128, 0.06));
+}
+
+.joi-action-description strong {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+
+.joi-action-description p {
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.joi-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.joi-action-buttons button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+}
+
+.joi-action-buttons button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.joi-action-confirm {
+  border: none;
+  background: #256b4b;
+  color: white;
+}
+
+.joi-action-reject {
+  border: 1px solid var(--border-color, #dedee5);
+  background: transparent;
+  color: inherit;
+}
+
+.joi-action-feedback {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.joi-action-error {
+  margin: 8px 0 0;
+  color: #d65a5a;
+  font-size: 12px;
+  line-height: 1.5;
+}

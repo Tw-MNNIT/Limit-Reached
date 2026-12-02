@@ -8,6 +8,8 @@ import {
   MessageCircle,
   Sparkles,
   PanelLeft,
+  Check,
+  X
 } from "lucide-react";
 
 import api from "../services/api";
@@ -20,6 +22,7 @@ export default function Chat() {
   const [loading, setLoading] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyOpen, setHistoryOpen] = useState(true);
+  const [actionLoadingId, setActionLoadingId] = useState(null);
 
   const textareaRef = useRef(null);
   const messagesEndRef = useRef(null);
@@ -28,7 +31,6 @@ export default function Chat() {
     loadConversations();
   }, []);
 
-  // Automatically resize the message textarea
   useEffect(() => {
     const textarea = textareaRef.current;
     if (!textarea) return;
@@ -39,23 +41,20 @@ export default function Chat() {
     const nextHeight = Math.min(textarea.scrollHeight, maxHeight);
 
     textarea.style.height = `${nextHeight}px`;
-
     textarea.style.overflowY =
       textarea.scrollHeight > maxHeight ? "auto" : "hidden";
   }, [message]);
 
-  // Scroll to the latest message
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
       behavior: "smooth",
-      block: "end",
+      block: "end"
     });
   }, [messages, loading]);
 
   async function loadConversations() {
     try {
       const response = await api.get("/conversations");
-
       setConversations(response.data.conversations || []);
     } catch (error) {
       console.error("Unable to load conversations:", error);
@@ -71,13 +70,12 @@ export default function Chat() {
 
     if (!text || loading) return;
 
-    // Add the user's message immediately
     setMessages((prev) => [
       ...prev,
       {
         text,
-        sender: "You",
-      },
+        sender: "You"
+      }
     ]);
 
     setMessage("");
@@ -86,18 +84,18 @@ export default function Chat() {
     try {
       const response = await api.post("/ai/chat", {
         message: text,
-        conversationId,
+        conversationId
       });
 
       setConversationId(response.data.conversationId);
 
-      // Add JOI's response
       setMessages((prev) => [
         ...prev,
         {
           text: response.data.reply,
           sender: "JOI",
-        },
+          pendingActions: response.data.pendingActions || []
+        }
       ]);
 
       await loadConversations();
@@ -109,8 +107,8 @@ export default function Chat() {
             error.response?.data?.message ||
             "Unable to connect to JOI. Please try again.",
           sender: "JOI",
-          isError: true,
-        },
+          isError: true
+        }
       ]);
     } finally {
       setLoading(false);
@@ -118,8 +116,72 @@ export default function Chat() {
     }
   }
 
+  async function handleToolAction(action, decision, messageIndex) {
+    const actionId = action.id || action._id;
+
+    if (!actionId || actionLoadingId) return;
+
+    setActionLoadingId(actionId);
+
+    try {
+      const endpoint =
+        decision === "confirm"
+          ? `/tools/${actionId}/confirm`
+          : `/tools/${actionId}/reject`;
+
+      const response = await api.post(endpoint);
+
+      setMessages((prev) =>
+        prev.map((msg, index) => {
+          if (index !== messageIndex) return msg;
+
+          return {
+            ...msg,
+            pendingActions: (msg.pendingActions || []).map((item) => {
+              const itemId = item.id || item._id;
+
+              if (itemId !== actionId) return item;
+
+              return {
+                ...item,
+                status: decision === "confirm" ? "confirmed" : "rejected",
+                feedback: response.data.message
+              };
+            })
+          };
+        })
+      );
+    } catch (error) {
+      const errorMessage =
+        error.response?.data?.message ||
+        "Unable to process this action. Please try again.";
+
+      setMessages((prev) =>
+        prev.map((msg, index) => {
+          if (index !== messageIndex) return msg;
+
+          return {
+            ...msg,
+            pendingActions: (msg.pendingActions || []).map((item) => {
+              const itemId = item.id || item._id;
+
+              if (itemId !== actionId) return item;
+
+              return {
+                ...item,
+                feedback: errorMessage
+              };
+            })
+          };
+        })
+      );
+    } finally {
+      setActionLoadingId(null);
+    }
+  }
+
   async function openConversation(id) {
-    if (loading || id === conversationId) return;
+    if (loading || actionLoadingId || id === conversationId) return;
 
     try {
       const response = await api.get(`/conversations/${id}`);
@@ -131,7 +193,7 @@ export default function Chat() {
       setMessages(
         conversation.messages.map((msg) => ({
           text: msg.content,
-          sender: msg.role === "user" ? "You" : "JOI",
+          sender: msg.role === "user" ? "You" : "JOI"
         }))
       );
     } catch (error) {
@@ -145,7 +207,7 @@ export default function Chat() {
   }
 
   function newChat() {
-    if (loading) return;
+    if (loading || actionLoadingId) return;
 
     setConversationId(null);
     setMessages([]);
@@ -166,27 +228,81 @@ export default function Chat() {
   }
 
   function renderMessageContent(msg) {
-    // User messages remain plain text
     if (msg.sender === "You") {
-      return (
-        <div className="user-message-text">
-          {msg.text}
-        </div>
-      );
+      return <div className="user-message-text">{msg.text}</div>;
     }
 
-    // Error messages remain plain text
     if (msg.isError) {
-      return (
-        <div className="assistant-error-text">
-          {msg.text}
-        </div>
-      );
+      return <div className="assistant-error-text">{msg.text}</div>;
     }
 
-    // Render JOI's Markdown response properly
+    return <MarkdownMessage content={msg.text} />;
+  }
+
+  function renderPendingActions(msg, messageIndex) {
+    if (!msg.pendingActions?.length) return null;
+
     return (
-      <MarkdownMessage content={msg.text} />
+      <div className="joi-pending-actions">
+        {msg.pendingActions.map((action, actionIndex) => {
+          const actionId = action.id || action._id;
+          const isBusy = actionLoadingId === actionId;
+          const isHandled =
+            action.status === "confirmed" ||
+            action.status === "rejected";
+
+          return (
+            <div
+              className="joi-action-card"
+              key={actionId || actionIndex}
+            >
+              <div className="joi-action-description">
+                <strong>Confirmation required</strong>
+                <p>{action.message || "JOI wants to perform an action."}</p>
+              </div>
+
+              {!isHandled ? (
+                <div className="joi-action-buttons">
+                  <button
+                    type="button"
+                    className="joi-action-confirm"
+                    onClick={() =>
+                      handleToolAction(action, "confirm", messageIndex)
+                    }
+                    disabled={Boolean(actionLoadingId)}
+                  >
+                    <Check size={15} />
+                    {isBusy ? "Processing..." : "Confirm"}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="joi-action-reject"
+                    onClick={() =>
+                      handleToolAction(action, "reject", messageIndex)
+                    }
+                    disabled={Boolean(actionLoadingId)}
+                  >
+                    <X size={15} />
+                    Reject
+                  </button>
+                </div>
+              ) : (
+                <p className="joi-action-feedback">
+                  {action.feedback ||
+                    (action.status === "confirmed"
+                      ? "Action confirmed."
+                      : "Action rejected.")}
+                </p>
+              )}
+
+              {!isHandled && action.feedback && (
+                <p className="joi-action-error">{action.feedback}</p>
+              )}
+            </div>
+          );
+        })}
+      </div>
     );
   }
 
@@ -212,7 +328,7 @@ export default function Chat() {
             className="new-chat-button"
             type="button"
             onClick={newChat}
-            disabled={loading}
+            disabled={loading || Boolean(actionLoadingId)}
           >
             <Plus size={18} />
             <span>New Chat</span>
@@ -220,9 +336,7 @@ export default function Chat() {
 
           <div className="history-list">
             {historyLoading ? (
-              <p className="history-empty">
-                Loading chats...
-              </p>
+              <p className="history-empty">Loading chats...</p>
             ) : conversations.length === 0 ? (
               <p className="history-empty">
                 Your conversations will appear here.
@@ -236,14 +350,11 @@ export default function Chat() {
                   key={chat._id}
                   type="button"
                   onClick={() => openConversation(chat._id)}
-                  disabled={loading}
+                  disabled={loading || Boolean(actionLoadingId)}
                   title={chat.title || "New Chat"}
                 >
                   <MessageCircle size={16} />
-
-                  <span>
-                    {chat.title || "New Chat"}
-                  </span>
+                  <span>{chat.title || "New Chat"}</span>
                 </button>
               ))
             )}
@@ -271,9 +382,7 @@ export default function Chat() {
             </div>
 
             <div>
-              <span className="chat-assistant-name">
-                JOI Assistant
-              </span>
+              <span className="chat-assistant-name">JOI Assistant</span>
 
               <span className="chat-assistant-status">
                 <span className="online-dot" />
@@ -283,10 +392,7 @@ export default function Chat() {
           </div>
         </header>
 
-        <section
-          className="messages"
-          aria-live="polite"
-        >
+        <section className="messages" aria-live="polite">
           <div className="chat-conversation">
             {messages.length === 0 ? (
               <div className="welcome">
@@ -294,9 +400,7 @@ export default function Chat() {
                   <Sparkles size={25} />
                 </div>
 
-                <p className="welcome-eyebrow">
-                  YOUR AI COMPANION
-                </p>
+                <p className="welcome-eyebrow">YOUR AI COMPANION</p>
 
                 <h1>
                   How can I help
@@ -316,9 +420,7 @@ export default function Chat() {
                 return (
                   <div
                     className={`message-row ${
-                      isUser
-                        ? "message-row-user"
-                        : "message-row-joi"
+                      isUser ? "message-row-user" : "message-row-joi"
                     }`}
                     key={`${index}-${msg.sender}`}
                   >
@@ -330,12 +432,8 @@ export default function Chat() {
 
                     <div
                       className={`message ${
-                        isUser
-                          ? "user-message"
-                          : "joi-message"
-                      } ${
-                        msg.isError ? "message-error" : ""
-                      }`}
+                        isUser ? "user-message" : "joi-message"
+                      } ${msg.isError ? "message-error" : ""}`}
                     >
                       <span className="message-sender">
                         {isUser ? "You" : "JOI"}
@@ -344,6 +442,8 @@ export default function Chat() {
                       <div className="message-content">
                         {renderMessageContent(msg)}
                       </div>
+
+                      {!isUser && renderPendingActions(msg, index)}
                     </div>
                   </div>
                 );
@@ -357,9 +457,7 @@ export default function Chat() {
                 </div>
 
                 <div className="message joi-message typing-message">
-                  <span className="message-sender">
-                    JOI
-                  </span>
+                  <span className="message-sender">JOI</span>
 
                   <div
                     className="typing-indicator"
@@ -378,10 +476,7 @@ export default function Chat() {
         </section>
 
         <div className="chat-composer-area">
-          <form
-            className="message-form"
-            onSubmit={sendMessage}
-          >
+          <form className="message-form" onSubmit={sendMessage}>
             <textarea
               ref={textareaRef}
               className="message-textarea"

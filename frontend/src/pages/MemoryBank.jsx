@@ -26,6 +26,42 @@ const categories = [
   "other"
 ];
 
+const getMemoryStatus = (memory) => {
+  if (memory.status === "conflict") {
+    return {
+      label: "Conflict",
+      className: "conflict"
+    };
+  }
+
+  if (
+    memory.status === "outdated" ||
+    memory.timelineStatus === "previous"
+  ) {
+    return {
+      label: "Historical",
+      className: "historical"
+    };
+  }
+
+  return {
+    label: "Current",
+    className: "current"
+  };
+};
+
+const formatDate = (date) => {
+  if (!date) return null;
+
+  const parsedDate = new Date(date);
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return null;
+  }
+
+  return parsedDate.toLocaleDateString();
+};
+
 export default function MemoryBank() {
   const [memories, setMemories] = useState([]);
   const [folders, setFolders] = useState([]);
@@ -68,9 +104,17 @@ export default function MemoryBank() {
         archived: "false"
       };
 
-      if (search.trim()) params.search = search.trim();
-      if (category) params.category = category;
-      if (selectedFolder) params.folderId = selectedFolder;
+      if (search.trim()) {
+        params.search = search.trim();
+      }
+
+      if (category) {
+        params.category = category;
+      }
+
+      if (selectedFolder) {
+        params.folderId = selectedFolder;
+      }
 
       const response = await api.get("/memories", { params });
 
@@ -116,9 +160,9 @@ export default function MemoryBank() {
     setEditingMemory(memory);
 
     setForm({
-      title: memory.title,
-      summary: memory.summary,
-      category: memory.category,
+      title: memory.title || "",
+      summary: memory.summary || "",
+      category: memory.category || "other",
       folderId:
         typeof memory.folderId === "object"
           ? memory.folderId?._id || ""
@@ -148,6 +192,7 @@ export default function MemoryBank() {
       }
 
       setShowMemoryForm(false);
+      setEditingMemory(null);
 
       await loadMemories();
       await loadFolders();
@@ -169,7 +214,10 @@ export default function MemoryBank() {
       await api.delete(`/memories/${id}`);
       await loadMemories();
     } catch (err) {
-      alert("Unable to delete memory.");
+      alert(
+        err.response?.data?.message ||
+        "Unable to delete memory."
+      );
     }
   };
 
@@ -190,7 +238,6 @@ export default function MemoryBank() {
       setCategory("");
       setSelectedFolder("");
 
-      // Reload the memory list
       await loadMemories();
 
       alert(
@@ -217,7 +264,8 @@ export default function MemoryBank() {
 
     const folder = folders.find(
       (item) =>
-        item.name.toLowerCase() === destination.trim().toLowerCase()
+        item.name.toLowerCase() ===
+        destination.trim().toLowerCase()
     );
 
     if (destination.trim() && !folder) {
@@ -232,7 +280,10 @@ export default function MemoryBank() {
 
       await loadMemories();
     } catch (err) {
-      alert("Unable to move memory.");
+      alert(
+        err.response?.data?.message ||
+        "Unable to move memory."
+      );
     }
   };
 
@@ -287,9 +338,13 @@ export default function MemoryBank() {
     }
 
     if (action.toLowerCase() === "delete") {
-      if (!window.confirm(
-        "Delete this folder? Its memories will become uncategorized."
-      )) return;
+      if (
+        !window.confirm(
+          "Delete this folder? Its memories will become uncategorized."
+        )
+      ) {
+        return;
+      }
 
       try {
         await api.delete(`/memory-folders/${folder._id}`);
@@ -299,7 +354,10 @@ export default function MemoryBank() {
         await loadFolders();
         await loadMemories();
       } catch (err) {
-        alert("Unable to delete folder.");
+        alert(
+          err.response?.data?.message ||
+          "Unable to delete folder."
+        );
       }
     }
   };
@@ -498,53 +556,79 @@ export default function MemoryBank() {
             </div>
           ) : (
             <div className="memory-grid">
-              {memories.map((memory) => (
-                <article
-                  className="memory-card"
-                  key={memory._id}
-                >
-                  <div className="memory-card-top">
-                    <span className="memory-category">
-                      {memory.category}
-                    </span>
+              {memories.map((memory) => {
+                const status = getMemoryStatus(memory);
+                const validFrom = formatDate(memory.validFrom);
+                const validUntil = formatDate(memory.validUntil);
 
-                    <div className="memory-actions">
-                      <button
-                        onClick={() => openEditForm(memory)}
-                        title="Edit memory"
-                      >
-                        <Pencil size={16} />
-                      </button>
+                return (
+                  <article
+                    className="memory-card"
+                    key={memory._id}
+                  >
+                    <div className="memory-card-top">
+                      <div className="memory-card-labels">
+                        <span className="memory-category">
+                          {memory.category}
+                        </span>
 
-                      <button
-                        onClick={() => moveMemory(memory)}
-                        title="Move memory"
-                      >
-                        <ArrowRightLeft size={16} />
-                      </button>
+                        <span
+                          className={`memory-timeline-status ${status.className}`}
+                        >
+                          {status.label}
+                        </span>
+                      </div>
 
-                      <button
-                        onClick={() => deleteMemory(memory._id)}
-                        title="Delete memory"
-                      >
-                        <Trash2 size={16} />
-                      </button>
+                      <div className="memory-actions">
+                        <button
+                          onClick={() => openEditForm(memory)}
+                          title="Edit memory"
+                        >
+                          <Pencil size={16} />
+                        </button>
+
+                        <button
+                          onClick={() => moveMemory(memory)}
+                          title="Move memory"
+                        >
+                          <ArrowRightLeft size={16} />
+                        </button>
+
+                        <button
+                          onClick={() => deleteMemory(memory._id)}
+                          title="Delete memory"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
                     </div>
-                  </div>
 
-                  <h3>{memory.title}</h3>
+                    <h3>{memory.title}</h3>
 
-                  <p>{memory.summary}</p>
+                    <p>{memory.summary}</p>
 
-                  <div className="memory-card-footer">
-                    <Folder size={14} />
+                    <div className="memory-card-footer">
+                      <Folder size={14} />
 
-                    <span>
-                      {memory.folderId?.name || "Uncategorized"}
-                    </span>
-                  </div>
-                </article>
-              ))}
+                      <span>
+                        {memory.folderId?.name || "Uncategorized"}
+                      </span>
+                    </div>
+
+                    {(validFrom || validUntil) && (
+                      <div className="memory-timeline-dates">
+                        {validFrom && (
+                          <span>From: {validFrom}</span>
+                        )}
+
+                        {validUntil && (
+                          <span>Until: {validUntil}</span>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
             </div>
           )}
         </section>

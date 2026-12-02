@@ -21,7 +21,6 @@ const categories = [
 
 const MAX_MEMORIES_PER_EXTRACTION = 5;
 const MAX_EXISTING_MEMORIES = 200;
-const DUPLICATE_SIMILARITY_THRESHOLD = 0.82;
 const RELATED_SIMILARITY_THRESHOLD = 0.68;
 
 const frameworkNames = [
@@ -150,9 +149,6 @@ const findOrCreateFolder = async (userId, category) => {
 };
 
 // Detect explicit framework transitions from the user's own message.
-// Examples:
-// "I stopped learning Vue and switched to Angular."
-// "I switched from React to Vue."
 const getFrameworkTransition = (userMessage) => {
   const text = userMessage.trim();
 
@@ -217,8 +213,7 @@ const getAllUserMemories = async (userId) => {
     .limit(MAX_EXISTING_MEMORIES);
 };
 
-// Save a framework transition as explicit current and previous facts.
-// Historical memories remain in MongoDB rather than being deleted.
+// Save every framework transition without overwriting old timeline records.
 const saveFrameworkTransition = async ({
   transition,
   conversation,
@@ -234,86 +229,75 @@ const saveFrameworkTransition = async ({
 
   const allMemories = await getAllUserMemories(userId);
 
-  // Mark matching memories about the old framework as historical.
-  // Do not delete them; timeline retrieval will use them later.
+  const currentTitle = "Current Framework";
+  const currentSummary =
+    `The user is currently learning ${toFramework}.`;
+
+  const currentEmbedding = await generateEmbedding(
+    getMemoryText(currentTitle, currentSummary)
+  );
+
+  const currentMemory = await Memory.create({
+    userId,
+    folderId: folder._id,
+    title: currentTitle,
+    summary: currentSummary,
+    category: "academics",
+    sourceConversationId: conversation._id,
+    sourceMessageIds: [],
+    lastMentionedAt: now,
+    importance: 4,
+    embedding: currentEmbedding,
+    status: "active",
+    timelineStatus: "current",
+    validFrom: now,
+    validUntil: null,
+    replacedBy: null
+  });
+
+  let previousMemoriesFound = 0;
+
   for (const memory of allMemories) {
+    const title = memory.title.trim().toLowerCase();
+
     if (
       memory.status === "conflict" ||
+      memory.status === "outdated" ||
+      memory.timelineStatus === "previous" ||
+      title.startsWith("previous framework") ||
       !memoryContainsFramework(memory, fromFramework)
     ) {
-      continue;
-    }
-
-    const isCurrentFrameworkMemory =
-      memory.title.trim().toLowerCase() ===
-      "current framework";
-
-    const isPreviousFrameworkMemory =
-      memory.title.trim().toLowerCase() ===
-      "previous framework";
-
-    if (isCurrentFrameworkMemory || isPreviousFrameworkMemory) {
       continue;
     }
 
     memory.status = "outdated";
     memory.timelineStatus = "previous";
     memory.validUntil = now;
+    memory.replacedBy = currentMemory._id;
 
     if (!memory.validFrom) {
       memory.validFrom = memory.createdAt || now;
     }
 
     await memory.save();
+    previousMemoriesFound += 1;
 
     console.log(
       `Moved framework memory to history: ${memory.title}`
     );
   }
 
-  const previousTitle = "Previous Framework";
-  const previousSummary =
-    `Immediately before learning ${toFramework}, ` +
-    `the user was learning ${fromFramework}.`;
+  if (previousMemoriesFound === 0) {
+    const previousTitle = `Previous Framework: ${fromFramework}`;
+    const previousSummary =
+      `Immediately before learning ${toFramework}, ` +
+      `the user was learning ${fromFramework}.`;
 
-  const currentTitle = "Current Framework";
-  const currentSummary =
-    `The user is currently learning ${toFramework}.`;
+    const previousEmbedding = await generateEmbedding(
+      getMemoryText(previousTitle, previousSummary)
+    );
 
-  const previousEmbedding = await generateEmbedding(
-    getMemoryText(previousTitle, previousSummary)
-  );
-
-  const currentEmbedding = await generateEmbedding(
-    getMemoryText(currentTitle, currentSummary)
-  );
-
-  let previousMemory = allMemories.find(
-    (memory) =>
-      memory.title.trim().toLowerCase() ===
-      previousTitle.toLowerCase()
-  );
-
-  if (previousMemory) {
-    previousMemory.folderId = folder._id;
-    previousMemory.title = previousTitle;
-    previousMemory.summary = previousSummary;
-    previousMemory.category = "academics";
-    previousMemory.sourceConversationId = conversation._id;
-    previousMemory.lastMentionedAt = now;
-    previousMemory.importance = 4;
-    previousMemory.embedding = previousEmbedding;
-    previousMemory.status = "outdated";
-    previousMemory.timelineStatus = "previous";
-    previousMemory.validUntil = now;
-
-    if (!previousMemory.validFrom) {
-      previousMemory.validFrom = now;
-    }
-
-    await previousMemory.save();
-  } else {
-    previousMemory = await Memory.create({
+    await Memory.create({
       userId,
       folderId: folder._id,
       title: previousTitle,
@@ -327,47 +311,8 @@ const saveFrameworkTransition = async ({
       status: "outdated",
       timelineStatus: "previous",
       validFrom: now,
-      validUntil: now
-    });
-  }
-
-  let currentMemory = allMemories.find(
-    (memory) =>
-      memory.title.trim().toLowerCase() ===
-      currentTitle.toLowerCase()
-  );
-
-  if (currentMemory) {
-    currentMemory.folderId = folder._id;
-    currentMemory.title = currentTitle;
-    currentMemory.summary = currentSummary;
-    currentMemory.category = "academics";
-    currentMemory.sourceConversationId = conversation._id;
-    currentMemory.lastMentionedAt = now;
-    currentMemory.importance = 4;
-    currentMemory.embedding = currentEmbedding;
-    currentMemory.status = "active";
-    currentMemory.timelineStatus = "current";
-    currentMemory.validFrom = now;
-    currentMemory.validUntil = null;
-
-    await currentMemory.save();
-  } else {
-    currentMemory = await Memory.create({
-      userId,
-      folderId: folder._id,
-      title: currentTitle,
-      summary: currentSummary,
-      category: "academics",
-      sourceConversationId: conversation._id,
-      sourceMessageIds: [],
-      lastMentionedAt: now,
-      importance: 4,
-      embedding: currentEmbedding,
-      status: "active",
-      timelineStatus: "current",
-      validFrom: now,
-      validUntil: null
+      validUntil: now,
+      replacedBy: currentMemory._id
     });
   }
 
@@ -376,8 +321,7 @@ const saveFrameworkTransition = async ({
   );
 };
 
-// Ask the model whether a highly similar memory should be updated,
-// kept unchanged, treated as a conflict, or saved separately.
+// Decide how a new fact relates to an existing memory.
 const resolveMemoryRelationship = async (
   existingMemory,
   newMemory
@@ -393,15 +337,20 @@ You are JOI's memory maintenance system.
 Compare an existing saved memory with a newly extracted user fact.
 
 Return exactly one action:
-- "update": the new fact is the same fact, a continuation, or a clear correction.
+- "update": the new fact adds detail to the same fact or corrects its wording without ending the old fact's validity.
+- "supersede": the user explicitly says the old fact, activity, goal, or situation has ended or been replaced by the new fact.
 - "keep": the new fact adds nothing useful or repeats the existing fact.
 - "conflict": the facts contradict each other and the user's intent is unclear.
 - "new": they are related but represent separate facts and should be stored separately.
 
-Do not treat a new learning topic as a replacement for an older topic.
-Do not assume that a user stopped doing something unless they say so.
-If the user clearly corrects an old fact, choose "update".
-If the contradiction is unclear, choose "conflict".
+Rules:
+- Choose "supersede" when the user clearly says they completed, finished, stopped, quit, or replaced an ongoing activity or goal represented by the existing memory.
+- Example: "I finished my exam" supersedes "I am preparing for my exam".
+- Example: "I no longer use Vue" supersedes "I use Vue".
+- Do not supersede a fact merely because the user mentions a new learning topic.
+- Do not assume that an activity has ended unless the user explicitly says so.
+- If the user corrects a detail but the old fact is not a separate past period, choose "update".
+- If the contradiction is unclear, choose "conflict".
 
 Return only valid JSON:
 {
@@ -435,8 +384,10 @@ Return only valid JSON:
 
   try {
     const parsed = parseJsonResponse(raw);
+
     const allowedActions = [
       "update",
+      "supersede",
       "keep",
       "conflict",
       "new"
@@ -472,8 +423,7 @@ const findSimilarMemory = async (
     getMemoryText(title, summary)
   );
 
-  let bestMatch = null;
-  let bestSimilarity = 0;
+  const matches = [];
 
   for (const memory of existingMemories) {
     let memoryEmbedding = memory.embedding;
@@ -495,17 +445,76 @@ const findSimilarMemory = async (
       memoryEmbedding
     );
 
-    if (similarity > bestSimilarity) {
-      bestSimilarity = similarity;
-      bestMatch = memory;
+    if (similarity >= RELATED_SIMILARITY_THRESHOLD) {
+      matches.push({ memory, similarity });
     }
   }
 
+  matches.sort((a, b) => b.similarity - a.similarity);
+
   return {
     newEmbedding,
-    bestMatch,
-    bestSimilarity
+    matches: matches.slice(0, 5)
   };
+};
+
+
+// Deterministically recognise explicit completion of an ongoing activity.
+// This protects timeline transitions when embedding similarity or the LLM
+// relationship classifier fails to connect two differently worded memories.
+const getExplicitSupersessionScore = (existingMemory, newMemory) => {
+  const existingCategory = existingMemory.category || "other";
+  const newCategory = newMemory.category || "other";
+
+  if (existingCategory !== newCategory) {
+    return 0;
+  }
+
+  const existingText =
+    `${existingMemory.title || ""} ${existingMemory.summary || ""}`.toLowerCase();
+
+  const newText =
+    `${newMemory.title || ""} ${newMemory.summary || ""}`.toLowerCase();
+
+  const describesOngoingActivity =
+    /\b(preparing|studying|learning|working|building|developing|planning|trying|practicing|training|applying|searching|revising)\b/i.test(existingText);
+
+  const explicitlyCompleted =
+    /\b(finished|completed|wrapped\s+up|passed|submitted|graduated)\b/i.test(newText) ||
+    /\bno\s+longer\s+(preparing|studying|learning|working|building|developing|planning|trying|practicing|training|applying|searching|revising)\b/i.test(newText);
+
+  if (!describesOngoingActivity || !explicitlyCompleted) {
+    return 0;
+  }
+
+  const ignoredWords = new Set([
+    "the", "and", "for", "with", "from", "that", "this", "user",
+    "was", "is", "are", "has", "have", "had", "been", "being",
+    "preparing", "studying", "learning", "working", "building",
+    "developing", "planning", "trying", "practicing", "training",
+    "applying", "searching", "revising", "finished", "completed",
+    "wrapped", "passed", "submitted", "graduated", "exam"
+  ]);
+
+  const getTokens = (value) =>
+    value.match(/[a-z0-9]+/g)?.filter(
+      (token) => token.length >= 3 && !ignoredWords.has(token)
+    ) || [];
+
+  const oldTokens = new Set(getTokens(existingText));
+  const newTokens = new Set(getTokens(newText));
+
+  let sharedTokens = 0;
+
+  for (const token of oldTokens) {
+    if (newTokens.has(token)) {
+      sharedTokens += 1;
+    }
+  }
+
+  // "exam" is intentionally ignored above, so require a meaningful shared
+  // subject such as "French", "project", "assignment", or a similar term.
+  return sharedTokens;
 };
 
 const saveMemoryItem = async ({
@@ -539,36 +548,102 @@ const saveMemoryItem = async ({
 
   const {
     newEmbedding,
-    bestMatch,
-    bestSimilarity
+    matches
   } = await findSimilarMemory(
     title,
     summary,
     existingMemories
   );
 
-  // Prefer exact title matches, then semantic similarity.
   const exactTitleMatch = existingMemories.find(
     (memory) =>
       memory.title.trim().toLowerCase() ===
       title.toLowerCase()
   );
 
-  const candidate = exactTitleMatch || bestMatch;
-  const similarity = exactTitleMatch
-    ? 1
-    : bestSimilarity;
+  const candidateEntries = [];
+  const seenCandidateIds = new Set();
 
+  // Check explicit completion against all active memories in the same
+  // category, even when their embedding similarity is below the threshold.
+  const explicitSupersessionCandidates = existingMemories
+    .map((memory) => ({
+      memory,
+      similarity: 0,
+      explicitSupersessionScore: getExplicitSupersessionScore(
+        memory,
+        { title, summary, category }
+      )
+    }))
+    .filter((entry) => entry.explicitSupersessionScore > 0)
+    .sort(
+      (a, b) =>
+        b.explicitSupersessionScore - a.explicitSupersessionScore
+    )
+    .slice(0, 5);
+
+  for (const entry of explicitSupersessionCandidates) {
+    const id = String(entry.memory._id);
+
+    if (!seenCandidateIds.has(id)) {
+      candidateEntries.push({
+        ...entry,
+        explicitSupersession: true
+      });
+      seenCandidateIds.add(id);
+    }
+  }
+
+  if (exactTitleMatch) {
+    const id = String(exactTitleMatch._id);
+
+    if (!seenCandidateIds.has(id)) {
+      candidateEntries.push({
+        memory: exactTitleMatch,
+        similarity: 1
+      });
+      seenCandidateIds.add(id);
+    }
+  }
+
+  for (const match of matches) {
+    const id = String(match.memory._id);
+
+    if (!seenCandidateIds.has(id)) {
+      candidateEntries.push(match);
+      seenCandidateIds.add(id);
+    }
+  }
+
+  let candidate = candidateEntries[0]?.memory || null;
   let action = "new";
+  let primaryAction = "new";
+  let primaryCandidate = candidate;
 
-  if (
-    candidate &&
-    similarity >= RELATED_SIMILARITY_THRESHOLD
-  ) {
-    action = await resolveMemoryRelationship(
-      candidate,
-      { title, summary }
-    );
+  // Prefer deterministic explicit completion, then use the LLM for
+  // relationships that are not covered by the clear completion rules.
+  for (const entry of candidateEntries) {
+    const relationship = entry.explicitSupersession
+      ? "supersede"
+      : await resolveMemoryRelationship(
+          entry.memory,
+          { title, summary }
+        );
+
+    if (entry.memory === primaryCandidate) {
+      primaryAction = relationship;
+    }
+
+    if (relationship === "supersede") {
+      candidate = entry.memory;
+      action = "supersede";
+      break;
+    }
+  }
+
+  if (action !== "supersede") {
+    candidate = primaryCandidate;
+    action = primaryAction;
   }
 
   const folder = await findOrCreateFolder(
@@ -596,6 +671,7 @@ const saveMemoryItem = async ({
     candidate.status = "active";
     candidate.timelineStatus = "current";
     candidate.validUntil = null;
+    candidate.replacedBy = null;
 
     if (!candidate.validFrom) {
       candidate.validFrom = new Date();
@@ -625,6 +701,89 @@ const saveMemoryItem = async ({
     return;
   }
 
+  if (action === "supersede" && candidate) {
+    const now = new Date();
+
+    // If this completed fact is already saved (for example, the user repeats
+    // the completion message), reuse that current memory instead of creating
+    // another duplicate replacement record.
+    let replacementMemory =
+      exactTitleMatch &&
+      String(exactTitleMatch._id) !== String(candidate._id)
+        ? exactTitleMatch
+        : null;
+
+    if (replacementMemory) {
+      replacementMemory.title = title;
+      replacementMemory.summary = summary;
+      replacementMemory.category = category;
+      replacementMemory.folderId = folder._id;
+      replacementMemory.sourceConversationId = conversation._id;
+      replacementMemory.lastMentionedAt = now;
+      replacementMemory.importance = Math.max(
+        replacementMemory.importance || 3,
+        importance
+      );
+      replacementMemory.embedding = newEmbedding;
+      replacementMemory.status = "active";
+      replacementMemory.timelineStatus = "current";
+      replacementMemory.validUntil = null;
+      replacementMemory.replacedBy = null;
+
+      if (!replacementMemory.validFrom) {
+        replacementMemory.validFrom = replacementMemory.createdAt || now;
+      }
+
+      await replacementMemory.save();
+    } else {
+      replacementMemory = await Memory.create({
+        userId,
+        folderId: folder._id,
+        title,
+        summary,
+        category,
+        sourceConversationId: conversation._id,
+        sourceMessageIds: [],
+        lastMentionedAt: now,
+        importance,
+        embedding: newEmbedding,
+        status: "active",
+        timelineStatus: "current",
+        validFrom: now,
+        validUntil: null,
+        replacedBy: null
+      });
+    }
+
+    candidate.status = "outdated";
+    candidate.timelineStatus = "previous";
+    candidate.validUntil = now;
+    candidate.replacedBy = replacementMemory._id;
+    candidate.lastMentionedAt = now;
+
+    if (!candidate.validFrom) {
+      candidate.validFrom = candidate.createdAt || now;
+    }
+
+    await candidate.save();
+
+    const candidateIndex = existingMemories.findIndex(
+      (memory) => String(memory._id) === String(candidate._id)
+    );
+
+    if (candidateIndex !== -1) {
+      existingMemories.splice(candidateIndex, 1);
+    }
+
+    existingMemories.push(replacementMemory);
+
+    console.log(
+      `Superseded memory: ${candidate.title} → ${replacementMemory.title}`
+    );
+
+    return;
+  }
+
   const createdMemory = await Memory.create({
     userId,
     folderId: folder._id,
@@ -639,7 +798,8 @@ const saveMemoryItem = async ({
     status: "active",
     timelineStatus: "current",
     validFrom: new Date(),
-    validUntil: null
+    validUntil: null,
+    replacedBy: null
   });
 
   existingMemories.push(createdMemory);
@@ -659,8 +819,6 @@ export const extractAndSaveMemories = async (
       return;
     }
 
-    // Process only the latest user message to avoid repeatedly
-    // extracting and updating facts from older conversation history.
     const latestUserMessage = [...conversation.messages]
       .reverse()
       .find(
@@ -681,9 +839,6 @@ export const extractAndSaveMemories = async (
       "Starting automatic memory extraction from 1 user message..."
     );
 
-    // Handle clear framework transitions directly before normal
-    // extraction, so the model cannot save a vague transition fact
-    // instead of the structured current/previous framework memories.
     const frameworkTransition =
       getFrameworkTransition(userMessage);
 

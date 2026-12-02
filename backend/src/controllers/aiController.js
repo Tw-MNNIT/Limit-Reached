@@ -1,8 +1,11 @@
+
 import {
   retrieveRelevantMemories
 } from "../services/memoryRetrievalService.js";
+
 import Conversation from "../models/Conversation.js";
 import mongoose from "mongoose";
+
 import { generateAIResponse } from "../services/llmService.js";
 import { extractAndSaveMemories } from "../services/memoryService.js";
 
@@ -13,7 +16,6 @@ export const chatWithAI = async (req, res) => {
   try {
     const { message, conversationId } = req.body;
 
-    // Validate the user's message
     if (
       typeof message !== "string" ||
       !message.trim()
@@ -37,7 +39,6 @@ export const chatWithAI = async (req, res) => {
 
     let conversation;
 
-    // Find an existing conversation belonging to this user
     if (conversationId) {
       if (!mongoose.Types.ObjectId.isValid(conversationId)) {
         return res.status(400).json({
@@ -58,7 +59,6 @@ export const chatWithAI = async (req, res) => {
         });
       }
     } else {
-      // Create a new conversation
       conversation = await Conversation.create({
         user: userId,
         title: userMessage.substring(0, 40),
@@ -66,7 +66,7 @@ export const chatWithAI = async (req, res) => {
       });
     }
 
-    // Save the user's message
+    // Save the user's message.
     conversation.messages.push({
       role: "user",
       content: userMessage
@@ -74,7 +74,7 @@ export const chatWithAI = async (req, res) => {
 
     await conversation.save();
 
-    // Prepare a focused context window for the LLM
+    // Prepare recent conversation context.
     const conversationHistory = conversation.messages
       .slice(-MAX_CONTEXT_MESSAGES)
       .map((msg) => ({
@@ -83,44 +83,40 @@ export const chatWithAI = async (req, res) => {
       }));
 
     console.log(
-      `JOI: Generating response using ${conversationHistory.length} recent messages.`
+      `JOI: Processing ${conversationHistory.length} recent messages.`
     );
 
-    // Generate JOI's response
-    // Retrieve relevant memories for the authenticated user.
-const relevantMemories = await retrieveRelevantMemories(
-  userMessage,
-  userId
-);
+    // Retrieve relevant memories for this authenticated user.
+    const relevantMemories = await retrieveRelevantMemories(
+      userMessage,
+      userId
+    );
 
+    console.log(
+      `JOI: Retrieved ${relevantMemories.length} relevant memories.`
+    );
 
-console.log(
-  `JOI: Retrieved ${relevantMemories.length} relevant memories.`
-);
+    // Generate response and execute any requested tools.
+    const agentResult = await generateAIResponse(
+      conversationHistory,
+      relevantMemories,
+      {
+        userId: String(userId),
+        conversationId: String(conversation._id)
+      }
+    );
 
-console.log(
-  "JOI retrieved memory details:",
-  relevantMemories.map((memory) => ({
-    title: memory.title,
-    summary: memory.summary,
-    status: memory.status,
-    importance: memory.importance
-  }))
-);
-
-// Generate JOI's response with relevant memory context.
-const reply = await generateAIResponse(
-  conversationHistory,
-  relevantMemories
-);
-
-    if (typeof reply !== "string" || !reply.trim()) {
+    if (
+      !agentResult ||
+      typeof agentResult.reply !== "string" ||
+      !agentResult.reply.trim()
+    ) {
       throw new Error("The AI service returned an empty response.");
     }
 
-    const finalReply = reply.trim();
+    const finalReply = agentResult.reply.trim();
 
-    // Save JOI's reply
+    // Save JOI's final response.
     conversation.messages.push({
       role: "assistant",
       content: finalReply
@@ -128,18 +124,21 @@ const reply = await generateAIResponse(
 
     await conversation.save();
 
-    console.log("JOI: Conversation saved successfully!");
+    console.log("JOI: Conversation saved successfully.");
 
     // Extract memories in the background.
-    // Memory extraction errors must not affect the chat response.
     void extractAndSaveMemories(conversation, userId).catch((error) => {
-      console.error("JOI MEMORY EXTRACTION ERROR:", error.message);
+      console.error(
+        "JOI MEMORY EXTRACTION ERROR:",
+        error.message
+      );
     });
 
     return res.status(200).json({
       success: true,
       reply: finalReply,
-      conversationId: conversation._id
+      conversationId: conversation._id,
+      pendingActions: agentResult.pendingActions || []
     });
 
   } catch (error) {
