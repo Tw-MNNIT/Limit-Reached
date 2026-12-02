@@ -277,7 +277,7 @@ export async function executeTool(
           status: reminder.status,
           timezone: reminder.timezone
         },
-        notificationStatus: "Not configured. This reminder is saved in JOI but no notification has been scheduled."
+        notificationStatus: "JOI checks saved reminders through its notification worker and may create an in-app notification within 24 hours of the due time, subject to your notification preferences and daily limit. Phone push notifications are not configured."
       };
     }
 

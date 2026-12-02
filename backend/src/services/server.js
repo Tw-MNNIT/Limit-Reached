@@ -14,8 +14,11 @@ import aiRoutes from "../routes/aiRoutes.js";
 import conversationRoutes from "../routes/conversationRoutes.js";
 import memoryFolderRoutes from "../routes/memoryFolderRoutes.js";
 import toolRoutes from "../routes/toolRoutes.js";
+import notificationRoutes from "../routes/notificationRoutes.js";
+import settingsRoutes from "../routes/settingsRoutes.js";
 
 import authMiddleware from "../middleware/authMiddleware.js";
+import { startNotificationWorker } from "./notificationService.js";
 
 const app = express();
 
@@ -74,9 +77,9 @@ app.use("/api/ai", aiRoutes);
 app.use("/api/memories", memoryRoutes);
 app.use("/api/conversations", conversationRoutes);
 app.use("/api/memory-folders", memoryFolderRoutes);
-
-// Authenticated agent-tool confirmation routes.
 app.use("/api/tools", toolRoutes);
+app.use("/api/notifications", notificationRoutes);
+app.use("/api/settings", settingsRoutes);
 
 app.get("/api/auth/me", authMiddleware, (req, res) => {
   res.status(200).json({
@@ -97,8 +100,9 @@ const startServer = async () => {
 
     app.listen(PORT, () => {
       console.log(`JOI server running on port ${PORT}`);
-    });
 
+      startNotificationWorker();
+    });
   } catch (error) {
     console.error("Server startup failed:", error.message);
     process.exit(1);

@@ -158,6 +158,116 @@ Do not use these outdated facts as the user's current situation unless the user 
   return memoryContext;
 };
 
+const formatDateForContext = (value, timezone) => {
+  if (!value) return "Date not available";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "Date not available";
+  }
+
+  try {
+    return new Intl.DateTimeFormat("en-IN", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: timezone
+    }).format(date);
+  } catch {
+    return date.toLocaleString("en-IN");
+  }
+};
+
+const formatUpcomingContext = ({
+  upcomingReminders = [],
+  upcomingSchedules = [],
+  currentDateTime,
+  timezone = "Asia/Kolkata"
+} = {}) => {
+  if (
+    upcomingReminders.length === 0 &&
+    upcomingSchedules.length === 0
+  ) {
+    return `
+UPCOMING ACTIVITIES:
+
+Current date and time: ${formatDateForContext(
+    currentDateTime,
+    timezone
+  )}
+
+Timezone: ${timezone}
+
+No upcoming reminders or scheduled events were found in JOI's records within the available context window.
+
+Rules:
+- This does not mean the user has no upcoming plans.
+- Do not invent events, deadlines or dates.
+- Use relevant conversation history and saved memories for context.
+- Ask the user for clarification if an exact date or time is needed.
+`;
+  }
+
+  let context = `
+UPCOMING ACTIVITIES AND DEADLINES:
+
+Current date and time: ${formatDateForContext(
+    currentDateTime,
+    timezone
+  )}
+
+Timezone: ${timezone}
+
+Use these records to understand the user's upcoming commitments.
+`;
+
+  if (upcomingReminders.length > 0) {
+    context += `
+
+UPCOMING REMINDERS:
+${upcomingReminders.map((reminder, index) => `
+${index + 1}. ${reminder.title}
+   Description: ${reminder.description || "None"}
+   Due: ${formatDateForContext(reminder.dueAt, reminder.timezone || timezone)}
+   Status: ${reminder.status}
+`).join("\n")}
+`;
+  }
+
+  if (upcomingSchedules.length > 0) {
+    context += `
+
+UPCOMING SCHEDULES:
+${upcomingSchedules.map((schedule, index) => `
+${index + 1}. ${schedule.title}
+   Description: ${schedule.description || "None"}
+   Starts: ${formatDateForContext(schedule.startAt, schedule.timezone || timezone)}
+   Ends: ${schedule.endAt
+     ? formatDateForContext(schedule.endAt, schedule.timezone || timezone)
+     : "Not specified"}
+   Location: ${schedule.location || "Not specified"}
+   Status: ${schedule.status}
+`).join("\n")}
+`;
+  }
+
+  context += `
+
+CONTEXT-AWARE ASSISTANCE RULES:
+- Use upcoming records when relevant to the user's current request.
+- Mention approaching commitments naturally when useful.
+- Do not repeatedly bring up unrelated events.
+- Never invent or change dates, times, locations or statuses.
+- Do not assume that a saved reminder means a notification has been delivered.
+- Do not create proactive reminders without explicitly asking the user and receiving permission.
+- Ask for clarification when an important date or time is missing.
+- A suggested action is not an executed action.
+- Continue using the existing confirmation process for consequential actions.
+`;
+
+  return context;
+};
+
 const TOOL_INSTRUCTIONS = `
 AGENTIC TOOL EXECUTION RULES:
 
@@ -183,6 +293,18 @@ CONFIRMATION RULES:
 - NEVER say a confirmation-required action has already been performed.
 - Only report success after the confirmation endpoint actually executes the action successfully.
 - If confirmation fails, explain the failure honestly.
+
+PROACTIVE ASSISTANCE RULES:
+- Personalize responses using relevant active memories and conversation history.
+- Consider upcoming reminders and schedules when relevant.
+- Suggest useful next actions only when they genuinely help.
+- Do not repeatedly interrupt unrelated conversations with proactive suggestions.
+- A suggestion is not permission to perform an action.
+- Before creating a proactive reminder, explicitly ask the user for permission.
+- Never create proactive reminders without explicit approval.
+- Never perform consequential actions without the required confirmation.
+- Do not invent upcoming plans, hobbies, deadlines or personal activities.
+- Distinguish confirmed records from possible plans mentioned in conversation.
 
 NOTES, REMINDERS AND SCHEDULES:
 - Use database tools for creating, retrieving, searching and modifying saved information.
@@ -210,7 +332,14 @@ export const generateAIResponse = async (
   relevantMemories = [],
   context = {}
 ) => {
-  const { userId, conversationId } = context;
+  const {
+    userId,
+    conversationId,
+    upcomingReminders = [],
+    upcomingSchedules = [],
+    currentDateTime,
+    timezone = "Asia/Kolkata"
+  } = context;
 
   const history = conversationMessages
     .slice(-MAX_HISTORY_MESSAGES)
@@ -221,9 +350,17 @@ export const generateAIResponse = async (
 
   const memoryContext = formatMemoryContext(relevantMemories);
 
+  const upcomingContext = formatUpcomingContext({
+    upcomingReminders,
+    upcomingSchedules,
+    currentDateTime,
+    timezone
+  });
+
   const systemContent = [
     joiPrompt,
     memoryContext,
+    upcomingContext,
     TOOL_INSTRUCTIONS
   ]
     .filter(Boolean)

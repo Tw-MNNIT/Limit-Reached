@@ -1,4 +1,3 @@
-
 import {
   BrowserRouter,
   Routes,
@@ -11,6 +10,8 @@ import Chat from "./pages/Chat";
 import MemoryBank from "./pages/MemoryBank";
 import Settings from "./pages/Settings";
 import Tools from "./pages/Tools";
+import Notifications from "./pages/Notifications";
+
 import ProtectedLayout from "./components/ProtectedLayout";
 
 import "./App.css";
@@ -38,6 +39,7 @@ export default function App() {
           <Route path="/memory" element={<MemoryBank />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/tools" element={<Tools />} />
+          <Route path="/notifications" element={<Notifications />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/chat" replace />} />

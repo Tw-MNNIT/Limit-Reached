@@ -4,6 +4,9 @@ import {
 } from "../services/memoryRetrievalService.js";
 
 import Conversation from "../models/Conversation.js";
+import Reminder from "../models/Reminder.js";
+import Schedule from "../models/Schedule.js";
+import User from "../models/User.js";
 import mongoose from "mongoose";
 
 import { generateAIResponse } from "../services/llmService.js";
@@ -11,6 +14,56 @@ import { extractAndSaveMemories } from "../services/memoryService.js";
 
 const MAX_MESSAGE_LENGTH = 12000;
 const MAX_CONTEXT_MESSAGES = 20;
+const MAX_UPCOMING_ITEMS = 8;
+const UPCOMING_CONTEXT_DAYS = 30;
+
+const DEFAULT_TIMEZONE = "Asia/Kolkata";
+
+const getUpcomingContext = async (userId) => {
+  const now = new Date();
+
+  const horizon = new Date(
+    now.getTime() + UPCOMING_CONTEXT_DAYS * 24 * 60 * 60 * 1000
+  );
+
+  const [
+    upcomingReminders,
+    upcomingSchedules,
+    user
+  ] = await Promise.all([
+    Reminder.find({
+      user: userId,
+      status: "pending",
+      dueAt: { $gte: now, $lte: horizon }
+    })
+      .sort({ dueAt: 1 })
+      .limit(MAX_UPCOMING_ITEMS)
+      .select("title description dueAt timezone status")
+      .lean(),
+
+    Schedule.find({
+      user: userId,
+      status: "scheduled",
+      startAt: { $gte: now, $lte: horizon }
+    })
+      .sort({ startAt: 1 })
+      .limit(MAX_UPCOMING_ITEMS)
+      .select("title description startAt endAt location timezone status")
+      .lean(),
+
+    User.findById(userId)
+      .select("notificationPreferences.timezone")
+      .lean()
+  ]);
+
+  return {
+    upcomingReminders,
+    upcomingSchedules,
+    currentDateTime: now.toISOString(),
+    timezone:
+      user?.notificationPreferences?.timezone || DEFAULT_TIMEZONE
+  };
+};
 
 export const chatWithAI = async (req, res) => {
   try {
@@ -66,7 +119,6 @@ export const chatWithAI = async (req, res) => {
       });
     }
 
-    // Save the user's message.
     conversation.messages.push({
       role: "user",
       content: userMessage
@@ -74,7 +126,6 @@ export const chatWithAI = async (req, res) => {
 
     await conversation.save();
 
-    // Prepare recent conversation context.
     const conversationHistory = conversation.messages
       .slice(-MAX_CONTEXT_MESSAGES)
       .map((msg) => ({
@@ -86,7 +137,6 @@ export const chatWithAI = async (req, res) => {
       `JOI: Processing ${conversationHistory.length} recent messages.`
     );
 
-    // Retrieve relevant memories for this authenticated user.
     const relevantMemories = await retrieveRelevantMemories(
       userMessage,
       userId
@@ -96,13 +146,37 @@ export const chatWithAI = async (req, res) => {
       `JOI: Retrieved ${relevantMemories.length} relevant memories.`
     );
 
-    // Generate response and execute any requested tools.
+    let upcomingContext = {
+      upcomingReminders: [],
+      upcomingSchedules: [],
+      currentDateTime: new Date().toISOString(),
+      timezone: DEFAULT_TIMEZONE
+    };
+
+    try {
+      upcomingContext = await getUpcomingContext(userId);
+
+      console.log(
+        `JOI: Upcoming context loaded - ${upcomingContext.upcomingReminders.length} reminders, ${upcomingContext.upcomingSchedules.length} schedules.`
+      );
+
+      console.log(
+        `JOI: Using timezone ${upcomingContext.timezone}.`
+      );
+    } catch (contextError) {
+      console.error(
+        "JOI UPCOMING CONTEXT ERROR:",
+        contextError.message
+      );
+    }
+
     const agentResult = await generateAIResponse(
       conversationHistory,
       relevantMemories,
       {
         userId: String(userId),
-        conversationId: String(conversation._id)
+        conversationId: String(conversation._id),
+        ...upcomingContext
       }
     );
 
@@ -116,7 +190,6 @@ export const chatWithAI = async (req, res) => {
 
     const finalReply = agentResult.reply.trim();
 
-    // Save JOI's final response.
     conversation.messages.push({
       role: "assistant",
       content: finalReply
@@ -126,7 +199,6 @@ export const chatWithAI = async (req, res) => {
 
     console.log("JOI: Conversation saved successfully.");
 
-    // Extract memories in the background.
     void extractAndSaveMemories(conversation, userId).catch((error) => {
       console.error(
         "JOI MEMORY EXTRACTION ERROR:",

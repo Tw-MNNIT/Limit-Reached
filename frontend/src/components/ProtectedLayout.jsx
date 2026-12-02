@@ -1,5 +1,6 @@
-
+import { useCallback, useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
+
 import {
   MessageCircle,
   Brain,
@@ -7,10 +8,31 @@ import {
   Wrench,
   LogOut,
   Flame,
+  Bell,
 } from "lucide-react";
+
+import api from "../services/api";
 
 export default function ProtectedLayout() {
   const navigate = useNavigate();
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const fetchUnreadCount = useCallback(async () => {
+    try {
+      const response = await api.get("/notifications");
+      setUnreadCount(response.data.unreadCount || 0);
+    } catch (error) {
+      console.error("Unable to fetch unread notification count:", error);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchUnreadCount();
+
+    const interval = setInterval(fetchUnreadCount, 30000);
+
+    return () => clearInterval(interval);
+  }, [fetchUnreadCount]);
 
   function logout() {
     localStorage.removeItem("joi_token");
@@ -20,6 +42,7 @@ export default function ProtectedLayout() {
   const navItems = [
     { name: "Chat", path: "/chat", icon: MessageCircle },
     { name: "Memory Bank", path: "/memory", icon: Brain },
+    { name: "Notifications", path: "/notifications", icon: Bell },
     { name: "Settings", path: "/settings", icon: Settings },
     { name: "Tools", path: "/tools", icon: Wrench },
   ];
@@ -57,7 +80,14 @@ export default function ProtectedLayout() {
                 }
               >
                 <Icon size={19} strokeWidth={1.8} />
+
                 <span>{item.name}</span>
+
+                {item.path === "/notifications" && unreadCount > 0 && (
+                  <span className="notification-nav-badge">
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                )}
               </NavLink>
             );
           })}

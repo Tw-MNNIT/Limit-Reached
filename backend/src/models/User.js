@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 
 const userSchema = new mongoose.Schema(
@@ -20,6 +21,40 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: true,
       select: false
+    },
+
+    notificationPreferences: {
+      proactiveAssistance: {
+        type: Boolean,
+        default: true
+      },
+
+      reminderNotifications: {
+        type: Boolean,
+        default: true
+      },
+
+      scheduleNotifications: {
+        type: Boolean,
+        default: true
+      },
+
+      proactiveCheckIns: {
+        type: Boolean,
+        default: false
+      },
+
+      timezone: {
+        type: String,
+        default: "Asia/Kolkata"
+      },
+
+      dailyNotificationLimit: {
+        type: Number,
+        default: 5,
+        min: 1,
+        max: 20
+      }
     }
   },
   {
