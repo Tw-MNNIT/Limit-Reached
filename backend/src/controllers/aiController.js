@@ -19,11 +19,33 @@ const UPCOMING_CONTEXT_DAYS = 30;
 
 const DEFAULT_TIMEZONE = "Asia/Kolkata";
 
+// --------------------------------------------------
+// RATE LIMIT HELPERS
+// --------------------------------------------------
+
+const getRetryAfterSeconds = (message = "") => {
+  const match = message.match(
+    /try again in\s+(?:(\d+)m)?([\d.]+)s/i
+  );
+
+  if (!match) return null;
+
+  const minutes = Number(match[1] || 0);
+  const seconds = Number(match[2] || 0);
+
+  return Math.ceil(minutes * 60 + seconds);
+};
+
+// --------------------------------------------------
+// UPCOMING REMINDERS AND SCHEDULES
+// --------------------------------------------------
+
 const getUpcomingContext = async (userId) => {
   const now = new Date();
 
   const horizon = new Date(
-    now.getTime() + UPCOMING_CONTEXT_DAYS * 24 * 60 * 60 * 1000
+    now.getTime() +
+      UPCOMING_CONTEXT_DAYS * 24 * 60 * 60 * 1000
   );
 
   const [
@@ -34,7 +56,10 @@ const getUpcomingContext = async (userId) => {
     Reminder.find({
       user: userId,
       status: "pending",
-      dueAt: { $gte: now, $lte: horizon }
+      dueAt: {
+        $gte: now,
+        $lte: horizon
+      }
     })
       .sort({ dueAt: 1 })
       .limit(MAX_UPCOMING_ITEMS)
@@ -44,11 +69,16 @@ const getUpcomingContext = async (userId) => {
     Schedule.find({
       user: userId,
       status: "scheduled",
-      startAt: { $gte: now, $lte: horizon }
+      startAt: {
+        $gte: now,
+        $lte: horizon
+      }
     })
       .sort({ startAt: 1 })
       .limit(MAX_UPCOMING_ITEMS)
-      .select("title description startAt endAt location timezone status")
+      .select(
+        "title description startAt endAt location timezone status"
+      )
       .lean(),
 
     User.findById(userId)
@@ -61,14 +91,22 @@ const getUpcomingContext = async (userId) => {
     upcomingSchedules,
     currentDateTime: now.toISOString(),
     timezone:
-      user?.notificationPreferences?.timezone || DEFAULT_TIMEZONE
+      user?.notificationPreferences?.timezone ||
+      DEFAULT_TIMEZONE
   };
 };
 
+// --------------------------------------------------
+// CHAT WITH JOI
+// --------------------------------------------------
+
 export const chatWithAI = async (req, res) => {
+  let savedConversationId = null;
+
   try {
     const { message, conversationId } = req.body;
 
+    // Validate message
     if (
       typeof message !== "string" ||
       !message.trim()
@@ -91,6 +129,10 @@ export const chatWithAI = async (req, res) => {
     const userId = req.user._id;
 
     let conversation;
+
+    // --------------------------------------------------
+    // FIND OR CREATE CONVERSATION
+    // --------------------------------------------------
 
     if (conversationId) {
       if (!mongoose.Types.ObjectId.isValid(conversationId)) {
@@ -118,6 +160,11 @@ export const chatWithAI = async (req, res) => {
         messages: []
       });
     }
+    savedConversationId = conversation._id;
+
+    // --------------------------------------------------
+    // SAVE USER MESSAGE
+    // --------------------------------------------------
 
     conversation.messages.push({
       role: "user",
@@ -137,6 +184,10 @@ export const chatWithAI = async (req, res) => {
       `JOI: Processing ${conversationHistory.length} recent messages.`
     );
 
+    // --------------------------------------------------
+    // RETRIEVE RELEVANT MEMORIES
+    // --------------------------------------------------
+
     const relevantMemories = await retrieveRelevantMemories(
       userMessage,
       userId
@@ -145,6 +196,10 @@ export const chatWithAI = async (req, res) => {
     console.log(
       `JOI: Retrieved ${relevantMemories.length} relevant memories.`
     );
+
+    // --------------------------------------------------
+    // LOAD UPCOMING CONTEXT
+    // --------------------------------------------------
 
     let upcomingContext = {
       upcomingReminders: [],
@@ -170,6 +225,10 @@ export const chatWithAI = async (req, res) => {
       );
     }
 
+    // --------------------------------------------------
+    // GENERATE AI RESPONSE
+    // --------------------------------------------------
+
     const agentResult = await generateAIResponse(
       conversationHistory,
       relevantMemories,
@@ -185,10 +244,16 @@ export const chatWithAI = async (req, res) => {
       typeof agentResult.reply !== "string" ||
       !agentResult.reply.trim()
     ) {
-      throw new Error("The AI service returned an empty response.");
+      throw new Error(
+        "The AI service returned an empty response."
+      );
     }
 
     const finalReply = agentResult.reply.trim();
+
+    // --------------------------------------------------
+    // SAVE ASSISTANT RESPONSE
+    // --------------------------------------------------
 
     conversation.messages.push({
       role: "assistant",
@@ -197,14 +262,28 @@ export const chatWithAI = async (req, res) => {
 
     await conversation.save();
 
-    console.log("JOI: Conversation saved successfully.");
+    console.log(
+      "JOI: Conversation saved successfully."
+    );
 
-    void extractAndSaveMemories(conversation, userId).catch((error) => {
+    // --------------------------------------------------
+    // BACKGROUND MEMORY EXTRACTION
+    // --------------------------------------------------
+
+    // Memory extraction must not delay the chat response.
+    void extractAndSaveMemories(
+      conversation,
+      userId
+    ).catch((error) => {
       console.error(
         "JOI MEMORY EXTRACTION ERROR:",
         error.message
       );
     });
+
+    // --------------------------------------------------
+    // SUCCESS RESPONSE
+    // --------------------------------------------------
 
     return res.status(200).json({
       success: true,
@@ -216,9 +295,62 @@ export const chatWithAI = async (req, res) => {
   } catch (error) {
     console.error("JOI AI ERROR:", error);
 
+    // --------------------------------------------------
+    // GROQ RATE LIMIT ERROR
+    // --------------------------------------------------
+
+    if (
+      error.code === "GROQ_RATE_LIMIT" ||
+      error.status === 429
+    ) {
+      const retryAfterSeconds = getRetryAfterSeconds(
+        error.message || ""
+      );
+
+      if (retryAfterSeconds !== null) {
+        res.set(
+          "Retry-After",
+          String(retryAfterSeconds)
+        );
+      }
+
+return res.status(429).json({
+  success: false,
+  code: "AI_RATE_LIMIT",
+  message:
+    "JOI's AI service has temporarily reached its usage limit. Your message is saved. Please try again after a little while.",
+  retryAfterSeconds,
+  conversationId: savedConversationId
+});
+    }
+
+    // --------------------------------------------------
+    // UPSTREAM SERVICE UNAVAILABLE
+    // --------------------------------------------------
+
+    if (
+      error.code === "ECONNRESET" ||
+      error.code === "ECONNREFUSED" ||
+      error.code === "ETIMEDOUT" ||
+      error.status === 503
+    ) {
+      return res.status(503).json({
+        success: false,
+        code: "AI_SERVICE_UNAVAILABLE",
+        message:
+          "JOI's AI service is temporarily unavailable. Please try again shortly."
+      });
+    }
+
+    // --------------------------------------------------
+    // GENERAL ERROR
+    // --------------------------------------------------
+
     return res.status(500).json({
       success: false,
-      message: "JOI could not generate a response. Please try again."
+      code: "AI_GENERATION_FAILED",
+      message:
+        "JOI couldn't generate a response right now. Please try again."
     });
   }
 };

@@ -1680,6 +1680,7 @@
 
 
 
+
 .memory-search input::placeholder {
 
   color: #7792aa;
@@ -6540,4 +6541,444 @@ body {
 
 .app-content > * {
   min-height: 0;
+}
+
+/* =========================================
+   PHASE 6 — VOICE INTEGRATION
+========================================= */
+
+.chat-voice-controls {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.chat-mic-button {
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-border);
+  border-radius: 11px;
+  background: var(--color-soft);
+  color: var(--color-text-soft);
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.chat-mic-button:hover {
+  border-color: var(--color-border-hover);
+  color: var(--color-glow);
+}
+
+.chat-mic-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.chat-mic-button.is-listening {
+  background: rgba(200, 117, 77, 0.2);
+  border-color: var(--color-ember);
+  color: var(--color-glow);
+  animation: joi-mic-pulse 1.3s ease-in-out infinite;
+}
+
+.chat-voice-error {
+  margin-bottom: 8px;
+  color: #e58b7d;
+  font-size: 12px;
+}
+
+.chat-speak-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-soft);
+  font-size: 12px;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.chat-speak-button:hover {
+  background: rgba(200, 117, 77, 0.12);
+  border-color: var(--color-border-hover);
+  color: var(--color-glow);
+}
+
+@keyframes joi-mic-pulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+@media (max-width: 640px) {
+  .chat-voice-controls {
+    gap: 4px;
+  }
+
+  .chat-mic-button {
+    width: 36px;
+    height: 36px;
+  }
+
+  .chat-speak-button span {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-mic-button.is-listening {
+    animation: none;
+  }
+}
+
+/* MEMORY DASHBOARD STATISTICS */
+
+.memory-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.memory-stat-card {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 20px;
+  min-width: 0;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.035);
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.memory-stat-card:hover {
+  border-color: rgba(200, 117, 77, 0.35);
+  transform: translateY(-2px);
+}
+
+.memory-stat-icon {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 13px;
+  background: rgba(200, 117, 77, 0.13);
+  color: #d99470;
+}
+
+.memory-stat-card p {
+  margin: 0 0 7px;
+  font-size: 13px;
+  color: #aaa19a;
+}
+
+.memory-stat-card h2 {
+  margin: 0;
+  font-size: 25px;
+  color: #f5eee8;
+  font-weight: 700;
+}
+
+@media (max-width: 1000px) {
+  .memory-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .memory-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .memory-stat-card {
+    padding: 13px;
+    gap: 10px;
+  }
+
+  .memory-stat-icon {
+    width: 36px;
+    height: 36px;
+  }
+
+  .memory-stat-card h2 {
+    font-size: 21px;
+  }
+
+  .memory-stat-card p {
+    font-size: 11px;
+  }
+}
+
+/* FOLDER MANAGEMENT DIALOG */
+
+.folder-management-modal {
+  max-width: 440px;
+}
+
+.folder-modal-description {
+  color: #aaa19a;
+  font-size: 14px;
+  margin: 0 0 18px;
+}
+
+.folder-action-switch {
+  display: flex;
+  gap: 10px;
+  margin: 20px 0;
+}
+
+.folder-action-switch button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px;
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 10px;
+  background: rgba(255,255,255,0.035);
+  color: #aaa19a;
+  cursor: pointer;
+}
+
+.folder-action-switch button.active {
+  border-color: #c8754d;
+  background: rgba(200,117,77,0.13);
+  color: #e4a17f;
+}
+
+.folder-action-switch button.active.danger {
+  border-color: #d65d5d;
+  background: rgba(214,93,93,0.12);
+  color: #ff8585;
+}
+
+.folder-delete-warning {
+  padding: 18px 0;
+  text-align: center;
+}
+
+.folder-delete-warning > svg {
+  color: #d99470;
+  margin-bottom: 12px;
+}
+
+.folder-delete-warning h3 {
+  color: #f5eee8;
+  margin: 0 0 10px;
+}
+
+.folder-delete-warning p {
+  color: #aaa19a;
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+/* MEMORY PAGINATION */
+
+.memory-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 28px;
+  padding: 18px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.memory-page-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #e8ded5;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.memory-page-btn:hover:not(:disabled) {
+  border-color: #c8754d;
+  background: rgba(200, 117, 77, 0.12);
+}
+
+.memory-page-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.memory-page-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  color: #e8ded5;
+  font-size: 14px;
+}
+
+.memory-page-info strong {
+  color: #d99470;
+}
+
+.memory-page-total {
+  color: #aaa19a;
+  font-size: 12px;
+}
+
+@media (max-width: 520px) {
+  .memory-pagination {
+    gap: 8px;
+  }
+
+  .memory-page-btn {
+    padding: 9px 10px;
+    font-size: 12px;
+  }
+
+  .memory-page-info {
+    font-size: 12px;
+  }
+
+  .memory-page-total {
+    font-size: 10px;
+  }
+}
+
+/* SETTINGS: NEW PREFERENCE CONTROLS */
+
+.joi-settings-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 150px;
+}
+
+.joi-settings-control strong {
+  color: #d99470;
+  font-size: 13px;
+}
+
+.joi-settings-control input[type="range"] {
+  width: 150px;
+  accent-color: #c8754d;
+  cursor: pointer;
+}
+
+.joi-settings-select {
+  max-width: 160px;
+  min-width: 120px;
+}
+
+.joi-settings-text-input,
+.joi-settings-select {
+  padding: 10px 12px;
+  border: 1px solid rgba(200, 117, 77, 0.25);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.045);
+  color: #e8ded5;
+  outline: none;
+}
+
+.joi-settings-select option {
+  background: #211c19;
+  color: #e8ded5;
+}
+
+.joi-settings-text-input:focus,
+.joi-settings-select:focus {
+  border-color: #c8754d;
+}
+
+@media (max-width: 600px) {
+  .joi-settings-control {
+    min-width: 100px;
+  }
+
+  .joi-settings-control input[type="range"] {
+    width: 110px;
+  }
+
+  .joi-settings-option {
+    flex-wrap: wrap;
+  }
+
+  .joi-settings-option-content {
+    min-width: 150px;
+  }
+
+  .joi-settings-text-input,
+  .joi-settings-select {
+    max-width: 100%;
+  }
+}
+
+/* =========================================
+   JOI COSMIC THEME — LAYOUT INTEGRATION
+========================================= */
+
+/* Main protected layout */
+.joi-space-app {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+}
+
+.joi-space-background {
+  position: fixed;
+  inset: 0;
+  z-index: 0 !important;
+  pointer-events: none;
+}
+
+.joi-space-content {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+}
+
+/* Remove solid backgrounds hiding the space scene */
+.app-layout {
+  background: transparent !important;
+  position: relative;
+  z-index: 1;
+}
+
+.app-content {
+  background: transparent !important;
+  min-width: 0;
+}
+
+/* Cosmic glass sidebar */
+.app-sidebar {
+  background: rgba(8, 13, 35, 0.78) !important;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-right: 1px solid rgba(116, 157, 255, 0.18);
+}
+
+/* Allow the space background through the main chat surfaces */
+.chat-workspace,
+.chat-main {
+  background: transparent !important;
 }

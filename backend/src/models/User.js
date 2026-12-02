@@ -55,6 +55,32 @@ const userSchema = new mongoose.Schema(
         min: 1,
         max: 20
       }
+    },
+
+    assistantPreferences: {
+      voiceResponses: {
+        type: Boolean,
+        default: true
+      },
+
+      speechRate: {
+        type: Number,
+        default: 1,
+        min: 0.5,
+        max: 1.5
+      },
+
+      language: {
+        type: String,
+        enum: ["English", "Hindi", "Hinglish"],
+        default: "English"
+      },
+
+      theme: {
+        type: String,
+        enum: ["dark", "light", "system"],
+        default: "dark"
+      }
     }
   },
   {

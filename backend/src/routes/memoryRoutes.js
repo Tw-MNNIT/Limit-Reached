@@ -9,7 +9,8 @@ import {
   updateMemory,
   moveMemory,
   deleteMemory,
-  clearAllMemories
+  clearAllMemories,
+  archiveMemory
 } from "../controllers/memoryController.js";
 
 const router = express.Router();
@@ -23,6 +24,7 @@ router.delete("/", clearAllMemories);
 router.get("/:id", getMemoryById);
 router.put("/:id", updateMemory);
 router.patch("/:id/move", moveMemory);
+router.patch("/:id/archive", archiveMemory);
 router.delete("/:id", deleteMemory);
 
 export default router;

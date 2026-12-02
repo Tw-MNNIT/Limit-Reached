@@ -2,7 +2,10 @@
 import Groq from "groq-sdk";
 import Memory from "../models/Memory.js";
 import MemoryFolder from "../models/MemoryFolder.js";
-import { generateEmbedding } from "./memoryRetrievalService.js";
+import {
+  generateEmbedding,
+  EMBEDDING_MODEL
+} from "./memoryRetrievalService.js";
 
 const groq = new Groq({
   apiKey: process.env.GROQ_API_KEY
@@ -45,6 +48,47 @@ const frameworkPattern = frameworkNames
   .map(escapeRegExp)
   .sort((a, b) => b.length - a.length)
   .join("|");
+
+// Identify messages that may contain useful long-term personal information.
+const isLikelyMemoryCandidate = (message) => {
+  if (!message || typeof message !== "string") {
+    return false;
+  }
+
+  const text = message.trim();
+
+  if (text.length < 8) {
+    return false;
+  }
+
+  const patterns = [
+    // English personal facts, goals and preferences
+    /\b(i am|i'm|i have|i study|i work|i want|i plan|i prefer|i like|i dislike|i enjoy)\b/i,
+    /\b(i'm learning|i am learning|i'm studying|i am studying)\b/i,
+    /\b(i built|i created|i use|i'm using|i am using)\b/i,
+    /\b(my goal|my project|my college|my career|my preference)\b/i,
+    /\b(currently focusing|currently learning|working on)\b/i,
+
+    // Personal dates and important events
+    /\b(my birthday|my date of birth|my dob|my birth date)\b/i,
+    /\b(i was born|i celebrate my birthday)\b/i,
+    /\b(my anniversary|my family member's birthday)\b/i,
+
+    // Explicit memory requests
+    /\b(remember that|remember this|remember my|please remember|don't forget|do not forget)\b/i,
+    /\b(from now on|going forward)\b/i,
+
+    // Hinglish
+    /\b(main|mai|mujhe|mera|meri|mere|hamara|hum)\b/i,
+    /\b(seekh raha|seekh rahi|padh raha|padh rahi)\b/i,
+    /\b(chahta hoon|chahti hoon|pasand hai|yaad rakhna)\b/i,
+
+    // Hindi script
+    /मैं|मुझे|मेरा|मेरी|मेरे|हमारा|सीख रहा|सीख रही|पढ़ रहा|पढ़ रही|याद रखना/
+  ];
+
+  return patterns.some((pattern) => pattern.test(text));
+};
 
 const parseJsonResponse = (raw) => {
   const cleaned = raw
@@ -248,6 +292,7 @@ const saveFrameworkTransition = async ({
     lastMentionedAt: now,
     importance: 4,
     embedding: currentEmbedding,
+    embeddingModel: EMBEDDING_MODEL,
     status: "active",
     timelineStatus: "current",
     validFrom: now,
@@ -308,6 +353,7 @@ const saveFrameworkTransition = async ({
       lastMentionedAt: now,
       importance: 4,
       embedding: previousEmbedding,
+      embeddingModel: EMBEDDING_MODEL,
       status: "outdated",
       timelineStatus: "previous",
       validFrom: now,
@@ -414,6 +460,7 @@ const getExistingMemories = async (userId) => {
     .limit(MAX_EXISTING_MEMORIES);
 };
 
+// Find similar memories and re-embed old-model memories when necessary.
 const findSimilarMemory = async (
   title,
   summary,
@@ -430,13 +477,16 @@ const findSimilarMemory = async (
 
     if (
       !Array.isArray(memoryEmbedding) ||
-      memoryEmbedding.length === 0
+      memoryEmbedding.length === 0 ||
+      memory.embeddingModel !== EMBEDDING_MODEL
     ) {
       memoryEmbedding = await generateEmbedding(
         getMemoryText(memory.title, memory.summary)
       );
 
       memory.embedding = memoryEmbedding;
+      memory.embeddingModel = EMBEDDING_MODEL;
+
       await memory.save();
     }
 
@@ -458,10 +508,7 @@ const findSimilarMemory = async (
   };
 };
 
-
 // Deterministically recognise explicit completion of an ongoing activity.
-// This protects timeline transitions when embedding similarity or the LLM
-// relationship classifier fails to connect two differently worded memories.
 const getExplicitSupersessionScore = (existingMemory, newMemory) => {
   const existingCategory = existingMemory.category || "other";
   const newCategory = newMemory.category || "other";
@@ -512,8 +559,6 @@ const getExplicitSupersessionScore = (existingMemory, newMemory) => {
     }
   }
 
-  // "exam" is intentionally ignored above, so require a meaningful shared
-  // subject such as "French", "project", "assignment", or a similar term.
   return sharedTokens;
 };
 
@@ -564,8 +609,6 @@ const saveMemoryItem = async ({
   const candidateEntries = [];
   const seenCandidateIds = new Set();
 
-  // Check explicit completion against all active memories in the same
-  // category, even when their embedding similarity is below the threshold.
   const explicitSupersessionCandidates = existingMemories
     .map((memory) => ({
       memory,
@@ -615,13 +658,12 @@ const saveMemoryItem = async ({
     }
   }
 
-  let candidate = candidateEntries[0]?.memory || null;
+  const primaryCandidate = candidateEntries[0]?.memory || null;
+
+  let candidate = primaryCandidate;
   let action = "new";
   let primaryAction = "new";
-  let primaryCandidate = candidate;
 
-  // Prefer deterministic explicit completion, then use the LLM for
-  // relationships that are not covered by the clear completion rules.
   for (const entry of candidateEntries) {
     const relationship = entry.explicitSupersession
       ? "supersede"
@@ -668,6 +710,7 @@ const saveMemoryItem = async ({
       importance
     );
     candidate.embedding = newEmbedding;
+    candidate.embeddingModel = EMBEDDING_MODEL;
     candidate.status = "active";
     candidate.timelineStatus = "current";
     candidate.validUntil = null;
@@ -694,6 +737,7 @@ const saveMemoryItem = async ({
     candidate.embedding = await generateEmbedding(
       getMemoryText(candidate.title, candidate.summary)
     );
+    candidate.embeddingModel = EMBEDDING_MODEL;
 
     await candidate.save();
 
@@ -704,9 +748,6 @@ const saveMemoryItem = async ({
   if (action === "supersede" && candidate) {
     const now = new Date();
 
-    // If this completed fact is already saved (for example, the user repeats
-    // the completion message), reuse that current memory instead of creating
-    // another duplicate replacement record.
     let replacementMemory =
       exactTitleMatch &&
       String(exactTitleMatch._id) !== String(candidate._id)
@@ -725,6 +766,7 @@ const saveMemoryItem = async ({
         importance
       );
       replacementMemory.embedding = newEmbedding;
+      replacementMemory.embeddingModel = EMBEDDING_MODEL;
       replacementMemory.status = "active";
       replacementMemory.timelineStatus = "current";
       replacementMemory.validUntil = null;
@@ -747,6 +789,7 @@ const saveMemoryItem = async ({
         lastMentionedAt: now,
         importance,
         embedding: newEmbedding,
+        embeddingModel: EMBEDDING_MODEL,
         status: "active",
         timelineStatus: "current",
         validFrom: now,
@@ -795,6 +838,7 @@ const saveMemoryItem = async ({
     lastMentionedAt: new Date(),
     importance,
     embedding: newEmbedding,
+    embeddingModel: EMBEDDING_MODEL,
     status: "active",
     timelineStatus: "current",
     validFrom: new Date(),
@@ -835,10 +879,7 @@ export const extractAndSaveMemories = async (
 
     const userMessage = latestUserMessage.content.trim();
 
-    console.log(
-      "Starting automatic memory extraction from 1 user message..."
-    );
-
+    // Framework transitions must be checked before the general filter.
     const frameworkTransition =
       getFrameworkTransition(userMessage);
 
@@ -853,6 +894,18 @@ export const extractAndSaveMemories = async (
       return;
     }
 
+    // Avoid spending Groq tokens on ordinary conversational messages.
+    if (!isLikelyMemoryCandidate(userMessage)) {
+      console.log(
+        "Memory extraction skipped: no likely personal memory detected."
+      );
+      return;
+    }
+
+    console.log(
+      "Starting automatic memory extraction from 1 user message..."
+    );
+
     const completion = await groq.chat.completions.create({
       model: "openai/gpt-oss-120b",
       messages: [
@@ -861,41 +914,60 @@ export const extractAndSaveMemories = async (
           content: `
 You are JOI's long-term memory extraction system.
 
-Extract useful, factual information about the user from the
-user's message only.
+Extract useful, factual information about the user from the user's message only.
 
-Save information that can improve future conversations:
-- Education and college
+Prioritize:
+- Education, college and career goals
 - Current learning topics and study goals
 - Learning preferences and recurring difficulties
-- Career and internship goals
 - Ongoing projects and technologies
 - Stable response preferences
 - Hobbies and interests
-- Important plans and commitments
+- Important personal dates, including birthdays and anniversaries
+- Family members and important relationships
+- Personal milestones and long-term plans
+- Facts the user explicitly asks JOI to remember
 
-Rules:
-- Extract clear first-person facts.
-- A single message can contain useful memories.
+MULTILINGUAL RULES:
+- Understand English, Hindi, Hinglish and mixed-language messages.
+- Understand informal Hindi transliteration.
+- Extract facts regardless of the language used.
+- Write titles and summaries in concise English.
+- Preserve names, project names and technical terms exactly.
+- Never infer a fact from ambiguous wording.
+
+PERSONAL DATE RULES:
+- Save the user's birthday when explicitly provided.
+- Recognize statements such as "My birthday is 17 March",
+  "I was born on 17 March", and "Remember my birthday".
+- Save the date exactly as stated.
+- Never invent a birth year or calculate an unstated date.
+- If the user only says "my birthday is tomorrow",
+  do not invent a calendar date.
+- Store an explicitly provided birthday under the
+  "personal" category.
+
+MEMORY RULES:
+- Extract clear first-person facts only.
+- A single message may contain multiple useful facts.
 - Do not save ordinary questions or one-time tasks.
 - Do not use facts from assistant messages.
-- Do not guess or infer unsupported details.
-- Do not save passwords, tokens, or highly sensitive information.
-- Avoid duplicate memories with different wording.
-- If the user clearly corrects an old fact, extract the new fact.
-- Return an empty array only when no useful long-term information
-  is present.
+- Do not guess or invent details.
+- Never save passwords, tokens or highly sensitive information.
+- Avoid duplicates with different wording.
+- Extract corrections when the user clearly corrects an old fact.
+- Return an empty array if no useful long-term information is present.
 - Return at most ${MAX_MEMORIES_PER_EXTRACTION} memories.
 - Assign importance from 1 to 5:
   1 = minor temporary detail
   2 = useful but low priority
   3 = generally useful
-  4 = important goal, preference, or ongoing project
+  4 = important goal, preference or ongoing project
   5 = very important long-term information
 
 Allowed categories: ${categories.join(", ")}
 
-Return ONLY valid JSON in this format:
+Return ONLY valid JSON:
 {
   "memories": [
     {
@@ -914,7 +986,7 @@ Return ONLY valid JSON in this format:
         }
       ],
       temperature: 0.1,
-      max_tokens: 1200
+      max_tokens: 500
     });
 
     const raw = completion.choices[0]?.message?.content;

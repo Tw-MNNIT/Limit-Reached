@@ -1,9 +1,17 @@
+
 import User from "../models/User.js";
+
+const defaultAssistantPreferences = {
+  voiceResponses: true,
+  speechRate: 1,
+  language: "English",
+  theme: "dark"
+};
 
 const getSettings = async (req, res) => {
   try {
     const user = await User.findById(req.user._id)
-      .select("name email notificationPreferences")
+      .select("name email notificationPreferences assistantPreferences")
       .lean();
 
     if (!user) {
@@ -18,6 +26,7 @@ const getSettings = async (req, res) => {
       settings: {
         name: user.name,
         email: user.email,
+
         notificationPreferences: {
           proactiveAssistance:
             user.notificationPreferences?.proactiveAssistance ?? true,
@@ -36,6 +45,11 @@ const getSettings = async (req, res) => {
 
           dailyNotificationLimit:
             user.notificationPreferences?.dailyNotificationLimit ?? 5
+        },
+
+        assistantPreferences: {
+          ...defaultAssistantPreferences,
+          ...(user.assistantPreferences || {})
         }
       }
     });
@@ -58,7 +72,11 @@ const updateSettings = async (req, res) => {
       scheduleNotifications,
       proactiveCheckIns,
       timezone,
-      dailyNotificationLimit
+      dailyNotificationLimit,
+      voiceResponses,
+      speechRate,
+      language,
+      theme
     } = req.body;
 
     const updates = {};
@@ -67,7 +85,8 @@ const updateSettings = async (req, res) => {
       proactiveAssistance,
       reminderNotifications,
       scheduleNotifications,
-      proactiveCheckIns
+      proactiveCheckIns,
+      voiceResponses
     };
 
     for (const [field, value] of Object.entries(booleanFields)) {
@@ -79,7 +98,12 @@ const updateSettings = async (req, res) => {
           });
         }
 
-        updates[`notificationPreferences.${field}`] = value;
+        const path =
+          field === "voiceResponses"
+            ? `assistantPreferences.${field}`
+            : `notificationPreferences.${field}`;
+
+        updates[path] = value;
       }
     }
 
@@ -125,6 +149,44 @@ const updateSettings = async (req, res) => {
         dailyNotificationLimit;
     }
 
+    if (speechRate !== undefined) {
+      if (
+        typeof speechRate !== "number" ||
+        !Number.isFinite(speechRate) ||
+        speechRate < 0.5 ||
+        speechRate > 1.5
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Speech rate must be between 0.5 and 1.5."
+        });
+      }
+
+      updates["assistantPreferences.speechRate"] = speechRate;
+    }
+
+    if (language !== undefined) {
+      if (!["English", "Hindi", "Hinglish"].includes(language)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid language preference."
+        });
+      }
+
+      updates["assistantPreferences.language"] = language;
+    }
+
+    if (theme !== undefined) {
+      if (!["dark", "light", "system"].includes(theme)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid appearance preference."
+        });
+      }
+
+      updates["assistantPreferences.theme"] = theme;
+    }
+
     if (Object.keys(updates).length === 0) {
       return res.status(400).json({
         success: false,
@@ -139,7 +201,7 @@ const updateSettings = async (req, res) => {
         new: true,
         runValidators: true
       }
-    ).select("name email notificationPreferences");
+    ).select("name email notificationPreferences assistantPreferences");
 
     if (!user) {
       return res.status(404).json({
@@ -154,7 +216,8 @@ const updateSettings = async (req, res) => {
       settings: {
         name: user.name,
         email: user.email,
-        notificationPreferences: user.notificationPreferences
+        notificationPreferences: user.notificationPreferences,
+        assistantPreferences: user.assistantPreferences
       }
     });
 

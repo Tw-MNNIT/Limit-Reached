@@ -470,4 +470,53 @@ export const clearAllMemories = async (req, res) => {
     });
   }
 };
+export const archiveMemory = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { isArchived } = req.body;
 
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid memory ID"
+      });
+    }
+
+    if (typeof isArchived !== "boolean") {
+      return res.status(400).json({
+        success: false,
+        message: "isArchived must be a boolean"
+      });
+    }
+
+    const memory = await Memory.findOne({
+      _id: id,
+      userId: req.user._id
+    });
+
+    if (!memory) {
+      return res.status(404).json({
+        success: false,
+        message: "Memory not found"
+      });
+    }
+
+    memory.isArchived = isArchived;
+    await memory.save();
+
+    return res.status(200).json({
+      success: true,
+      message: isArchived
+        ? "Memory archived successfully"
+        : "Memory restored successfully",
+      memory
+    });
+  } catch (error) {
+    console.error("Archive memory error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to update memory archive status"
+    });
+  }
+};

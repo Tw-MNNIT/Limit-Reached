@@ -1,7 +1,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import MarkdownMessage from "../components/MarkdownMessage";
-
+import "./Chat.css";
 import {
   Send,
   Plus,
@@ -9,10 +9,28 @@ import {
   Sparkles,
   PanelLeft,
   Check,
-  X
+  X,
+  Mic,
+  MicOff,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 
 import api from "../services/api";
+import { useVoiceInput } from "../hooks/useVoiceInput";
+
+import {
+  speakText,
+  stopSpeaking,
+  getSpeechLanguage,
+  subscribeToSpeechState,
+} from "../services/voiceService";
+
+const defaultAssistantPreferences = {
+  voiceResponses: true,
+  speechRate: 1,
+  language: "English",
+};
 
 export default function Chat() {
   const [message, setMessage] = useState("");
@@ -23,14 +41,82 @@ export default function Chat() {
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyOpen, setHistoryOpen] = useState(true);
   const [actionLoadingId, setActionLoadingId] = useState(null);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+
+  const [assistantPreferences, setAssistantPreferences] =
+    useState(defaultAssistantPreferences);
 
   const textareaRef = useRef(null);
   const messagesEndRef = useRef(null);
 
+  // Voice input
+  const {
+    isListening,
+    error: voiceError,
+    startListening,
+    stopListening,
+  } = useVoiceInput(
+    (transcript) => {
+      setMessage((previous) =>
+        previous ? `${previous} ${transcript}` : transcript
+      );
+
+      textareaRef.current?.focus();
+    },
+    "hi-IN"
+  );
+
+  // Load conversations and saved assistant preferences
   useEffect(() => {
     loadConversations();
+    loadAssistantPreferences();
+
+    return () => {
+      stopSpeaking();
+    };
   }, []);
 
+  // Load saved voice preferences
+  async function loadAssistantPreferences() {
+    try {
+      const response = await api.get("/settings");
+
+      const savedPreferences =
+        response.data.settings?.assistantPreferences;
+
+      if (savedPreferences) {
+        setAssistantPreferences({
+          ...defaultAssistantPreferences,
+          ...savedPreferences,
+        });
+      }
+    } catch (error) {
+      console.error(
+        "Unable to load assistant preferences:",
+        error
+      );
+    }
+  }
+
+  // Stop speech if voice responses are disabled
+  useEffect(() => {
+    if (!assistantPreferences.voiceResponses) {
+      stopSpeaking();
+    }
+  }, [assistantPreferences.voiceResponses]);
+
+  // Track actual browser speech activity
+  useEffect(() => {
+    const unsubscribe = subscribeToSpeechState(
+      (speaking) => {
+        setIsSpeaking(speaking);
+      }
+    );
+
+    return unsubscribe;
+  }, []);
+
+  // Automatically resize textarea
   useEffect(() => {
     const textarea = textareaRef.current;
     if (!textarea) return;
@@ -38,31 +124,60 @@ export default function Chat() {
     textarea.style.height = "auto";
 
     const maxHeight = 220;
-    const nextHeight = Math.min(textarea.scrollHeight, maxHeight);
+
+    const nextHeight = Math.min(
+      textarea.scrollHeight,
+      maxHeight
+    );
 
     textarea.style.height = `${nextHeight}px`;
+
     textarea.style.overflowY =
       textarea.scrollHeight > maxHeight ? "auto" : "hidden";
   }, [message]);
 
+  // Scroll to latest message
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
       behavior: "smooth",
-      block: "end"
+      block: "end",
     });
   }, [messages, loading]);
 
   async function loadConversations() {
     try {
       const response = await api.get("/conversations");
+
       setConversations(response.data.conversations || []);
     } catch (error) {
-      console.error("Unable to load conversations:", error);
+      console.error(
+        "Unable to load conversations:",
+        error
+      );
     } finally {
       setHistoryLoading(false);
     }
   }
 
+  // Speak using the saved preferences
+  function speakResponse(text) {
+    if (!assistantPreferences.voiceResponses || !text) {
+      return;
+    }
+
+    const language = getSpeechLanguage(
+      text,
+      assistantPreferences.language
+    );
+
+    speakText(
+      text,
+      language,
+      assistantPreferences.speechRate
+    );
+  }
+
+  // Send typed or voice-transcribed message
   async function sendMessage(e) {
     e.preventDefault();
 
@@ -70,12 +185,18 @@ export default function Chat() {
 
     if (!text || loading) return;
 
+    if (isListening) {
+      stopListening();
+    }
+
+    stopSpeaking();
+
     setMessages((prev) => [
       ...prev,
       {
         text,
-        sender: "You"
-      }
+        sender: "You",
+      },
     ]);
 
     setMessage("");
@@ -84,39 +205,91 @@ export default function Chat() {
     try {
       const response = await api.post("/ai/chat", {
         message: text,
-        conversationId
+        conversationId,
       });
 
       setConversationId(response.data.conversationId);
 
+      const reply = response.data.reply;
+
       setMessages((prev) => [
         ...prev,
         {
-          text: response.data.reply,
+          text: reply,
           sender: "JOI",
-          pendingActions: response.data.pendingActions || []
-        }
+          pendingActions: response.data.pendingActions || [],
+        },
       ]);
+
+      // Automatically speak JOI's reply when enabled
+      speakResponse(reply);
 
       await loadConversations();
     } catch (error) {
+      const errorData = error.response?.data;
+
+      if (errorData?.conversationId) {
+        setConversationId(errorData.conversationId);
+        await loadConversations();
+      }
+
+      let errorMessage =
+        errorData?.message ||
+        "Unable to connect to JOI. Please try again.";
+
+      // Handle Groq / AI service daily usage limit
+      if (
+        errorData?.code === "AI_RATE_LIMIT" ||
+        error.response?.status === 429
+      ) {
+        const retryAfter = errorData?.retryAfterSeconds;
+
+        if (
+          typeof retryAfter === "number" &&
+          retryAfter > 0
+        ) {
+          const minutes = Math.floor(retryAfter / 60);
+          const seconds = retryAfter % 60;
+
+          const waitTime =
+            minutes > 0
+              ? `${minutes} minute(s) ${seconds} second(s)`
+              : `${seconds} second(s)`;
+
+          errorMessage =
+            `JOI has temporarily reached its AI usage limit. ` +
+            `Please try again in approximately ${waitTime}. ` +
+            `Your message is still visible in this chat.`;
+        } else {
+          errorMessage =
+            "JOI has temporarily reached its AI usage limit. " +
+            "Please try again after a little while. " +
+            "Your message is still visible in this chat.";
+        }
+      }
+
       setMessages((prev) => [
         ...prev,
         {
-          text:
-            error.response?.data?.message ||
-            "Unable to connect to JOI. Please try again.",
+          text: errorMessage,
           sender: "JOI",
-          isError: true
-        }
+          isError: true,
+        },
       ]);
+
+      console.error("JOI chat request failed:", error);
     } finally {
       setLoading(false);
       textareaRef.current?.focus();
     }
   }
 
-  async function handleToolAction(action, decision, messageIndex) {
+  // Confirm or reject JOI's proposed actions
+  async function handleToolAction(
+    action,
+    decision,
+    messageIndex
+  ) {
     const actionId = action.id || action._id;
 
     if (!actionId || actionLoadingId) return;
@@ -137,17 +310,22 @@ export default function Chat() {
 
           return {
             ...msg,
-            pendingActions: (msg.pendingActions || []).map((item) => {
-              const itemId = item.id || item._id;
+            pendingActions: (msg.pendingActions || []).map(
+              (item) => {
+                const itemId = item.id || item._id;
 
-              if (itemId !== actionId) return item;
+                if (itemId !== actionId) return item;
 
-              return {
-                ...item,
-                status: decision === "confirm" ? "confirmed" : "rejected",
-                feedback: response.data.message
-              };
-            })
+                return {
+                  ...item,
+                  status:
+                    decision === "confirm"
+                      ? "confirmed"
+                      : "rejected",
+                  feedback: response.data.message,
+                };
+              }
+            ),
           };
         })
       );
@@ -162,16 +340,18 @@ export default function Chat() {
 
           return {
             ...msg,
-            pendingActions: (msg.pendingActions || []).map((item) => {
-              const itemId = item.id || item._id;
+            pendingActions: (msg.pendingActions || []).map(
+              (item) => {
+                const itemId = item.id || item._id;
 
-              if (itemId !== actionId) return item;
+                if (itemId !== actionId) return item;
 
-              return {
-                ...item,
-                feedback: errorMessage
-              };
-            })
+                return {
+                  ...item,
+                  feedback: errorMessage,
+                };
+              }
+            ),
           };
         })
       );
@@ -180,11 +360,23 @@ export default function Chat() {
     }
   }
 
+  // Open an existing conversation
   async function openConversation(id) {
-    if (loading || actionLoadingId || id === conversationId) return;
+    if (
+      loading ||
+      actionLoadingId ||
+      id === conversationId
+    ) {
+      return;
+    }
+
+    stopSpeaking();
+    stopListening();
 
     try {
-      const response = await api.get(`/conversations/${id}`);
+      const response = await api.get(
+        `/conversations/${id}`
+      );
 
       const conversation = response.data.conversation;
 
@@ -193,11 +385,14 @@ export default function Chat() {
       setMessages(
         conversation.messages.map((msg) => ({
           text: msg.content,
-          sender: msg.role === "user" ? "You" : "JOI"
+          sender: msg.role === "user" ? "You" : "JOI",
         }))
       );
     } catch (error) {
-      console.error("Unable to open conversation:", error);
+      console.error(
+        "Unable to open conversation:",
+        error
+      );
 
       alert(
         error.response?.data?.message ||
@@ -206,8 +401,12 @@ export default function Chat() {
     }
   }
 
+  // Start a new chat
   function newChat() {
     if (loading || actionLoadingId) return;
+
+    stopSpeaking();
+    stopListening();
 
     setConversationId(null);
     setMessages([]);
@@ -227,18 +426,51 @@ export default function Chat() {
     }
   }
 
+  // Toggle voice input
+  function handleVoiceToggle() {
+    if (isListening) {
+      stopListening();
+    } else {
+      stopSpeaking();
+      startListening();
+    }
+  }
+
+  // Manually speak a JOI response
+  function handleSpeak(text) {
+    speakResponse(text);
+  }
+
+  // Determine current avatar state
+  const avatarState = isListening
+    ? "listening"
+    : loading
+      ? "thinking"
+      : isSpeaking
+        ? "speaking"
+        : "idle";
+
   function renderMessageContent(msg) {
     if (msg.sender === "You") {
-      return <div className="user-message-text">{msg.text}</div>;
+      return (
+        <div className="user-message-text">
+          {msg.text}
+        </div>
+      );
     }
 
     if (msg.isError) {
-      return <div className="assistant-error-text">{msg.text}</div>;
+      return (
+        <div className="assistant-error-text">
+          {msg.text}
+        </div>
+      );
     }
 
     return <MarkdownMessage content={msg.text} />;
   }
 
+  // Render pending tool actions
   function renderPendingActions(msg, messageIndex) {
     if (!msg.pendingActions?.length) return null;
 
@@ -246,7 +478,9 @@ export default function Chat() {
       <div className="joi-pending-actions">
         {msg.pendingActions.map((action, actionIndex) => {
           const actionId = action.id || action._id;
+
           const isBusy = actionLoadingId === actionId;
+
           const isHandled =
             action.status === "confirmed" ||
             action.status === "rejected";
@@ -258,7 +492,11 @@ export default function Chat() {
             >
               <div className="joi-action-description">
                 <strong>Confirmation required</strong>
-                <p>{action.message || "JOI wants to perform an action."}</p>
+
+                <p>
+                  {action.message ||
+                    "JOI wants to perform an action."}
+                </p>
               </div>
 
               {!isHandled ? (
@@ -267,11 +505,16 @@ export default function Chat() {
                     type="button"
                     className="joi-action-confirm"
                     onClick={() =>
-                      handleToolAction(action, "confirm", messageIndex)
+                      handleToolAction(
+                        action,
+                        "confirm",
+                        messageIndex
+                      )
                     }
                     disabled={Boolean(actionLoadingId)}
                   >
                     <Check size={15} />
+
                     {isBusy ? "Processing..." : "Confirm"}
                   </button>
 
@@ -279,7 +522,11 @@ export default function Chat() {
                     type="button"
                     className="joi-action-reject"
                     onClick={() =>
-                      handleToolAction(action, "reject", messageIndex)
+                      handleToolAction(
+                        action,
+                        "reject",
+                        messageIndex
+                      )
                     }
                     disabled={Boolean(actionLoadingId)}
                   >
@@ -297,7 +544,9 @@ export default function Chat() {
               )}
 
               {!isHandled && action.feedback && (
-                <p className="joi-action-error">{action.feedback}</p>
+                <p className="joi-action-error">
+                  {action.feedback}
+                </p>
               )}
             </div>
           );
@@ -336,7 +585,9 @@ export default function Chat() {
 
           <div className="history-list">
             {historyLoading ? (
-              <p className="history-empty">Loading chats...</p>
+              <p className="history-empty">
+                Loading chats...
+              </p>
             ) : conversations.length === 0 ? (
               <p className="history-empty">
                 Your conversations will appear here.
@@ -354,6 +605,7 @@ export default function Chat() {
                   title={chat.title || "New Chat"}
                 >
                   <MessageCircle size={16} />
+
                   <span>{chat.title || "New Chat"}</span>
                 </button>
               ))
@@ -377,16 +629,43 @@ export default function Chat() {
               </button>
             )}
 
-            <div className="chat-topbar-avatar">
-              <Sparkles size={17} />
+            {/* Animated JOI Avatar */}
+            <div
+              className={`chat-topbar-avatar joi-avatar joi-avatar-${avatarState}`}
+              role="img"
+              aria-label={`JOI is ${avatarState}`}
+            >
+              <div className="joi-avatar-orbit joi-avatar-orbit-one" />
+              <div className="joi-avatar-orbit joi-avatar-orbit-two" />
+
+              <div className="joi-avatar-core">
+                <Sparkles size={19} />
+              </div>
+
+              <div className="joi-avatar-wave">
+                <span />
+                <span />
+                <span />
+                <span />
+                <span />
+              </div>
             </div>
 
             <div>
-              <span className="chat-assistant-name">JOI Assistant</span>
+              <span className="chat-assistant-name">
+                JOI Assistant
+              </span>
 
               <span className="chat-assistant-status">
                 <span className="online-dot" />
-                Ready to help
+
+                {isListening
+                  ? "Listening..."
+                  : loading
+                    ? "Thinking..."
+                    : isSpeaking
+                      ? "Speaking..."
+                      : "Ready to help"}
               </span>
             </div>
           </div>
@@ -400,7 +679,9 @@ export default function Chat() {
                   <Sparkles size={25} />
                 </div>
 
-                <p className="welcome-eyebrow">YOUR AI COMPANION</p>
+                <p className="welcome-eyebrow">
+                  YOUR AI COMPANION
+                </p>
 
                 <h1>
                   How can I help
@@ -409,8 +690,9 @@ export default function Chat() {
                 </h1>
 
                 <p className="welcome-description">
-                  Ask a question, explore an idea, or simply start a
-                  conversation. I'm here whenever you need me.
+                  Ask a question, explore an idea, or
+                  simply start a conversation. I'm here
+                  whenever you need me.
                 </p>
               </div>
             ) : (
@@ -420,7 +702,9 @@ export default function Chat() {
                 return (
                   <div
                     className={`message-row ${
-                      isUser ? "message-row-user" : "message-row-joi"
+                      isUser
+                        ? "message-row-user"
+                        : "message-row-joi"
                     }`}
                     key={`${index}-${msg.sender}`}
                   >
@@ -443,7 +727,24 @@ export default function Chat() {
                         {renderMessageContent(msg)}
                       </div>
 
-                      {!isUser && renderPendingActions(msg, index)}
+                      {!isUser && !msg.isError && (
+                        <>
+                          {renderPendingActions(msg, index)}
+
+                          {assistantPreferences.voiceResponses && (
+                            <button
+                              type="button"
+                              className="chat-speak-button"
+                              onClick={() => handleSpeak(msg.text)}
+                              title="Listen to JOI's response"
+                              aria-label="Listen to JOI's response"
+                            >
+                              <Volume2 size={16} />
+                              <span>Listen</span>
+                            </button>
+                          )}
+                        </>
+                      )}
                     </div>
                   </div>
                 );
@@ -476,11 +777,21 @@ export default function Chat() {
         </section>
 
         <div className="chat-composer-area">
+          {voiceError && (
+            <p className="chat-voice-error" role="alert">
+              {voiceError}
+            </p>
+          )}
+
           <form className="message-form" onSubmit={sendMessage}>
             <textarea
               ref={textareaRef}
               className="message-textarea"
-              placeholder="Message JOI..."
+              placeholder={
+                isListening
+                  ? "Listening to your voice..."
+                  : "Message JOI..."
+              }
               aria-label="Write a message to JOI"
               value={message}
               onChange={(e) => setMessage(e.target.value)}
@@ -488,6 +799,41 @@ export default function Chat() {
               disabled={loading}
               rows={1}
             />
+
+            <div className="chat-voice-controls">
+              <button
+                type="button"
+                className={`chat-mic-button ${
+                  isListening ? "is-listening" : ""
+                }`}
+                onClick={handleVoiceToggle}
+                disabled={loading}
+                aria-label={
+                  isListening
+                    ? "Stop voice input"
+                    : "Start voice input"
+                }
+                title={
+                  isListening ? "Stop listening" : "Speak to JOI"
+                }
+              >
+                {isListening ? (
+                  <MicOff size={19} />
+                ) : (
+                  <Mic size={19} />
+                )}
+              </button>
+
+              <button
+                type="button"
+                className="chat-mic-button"
+                onClick={stopSpeaking}
+                aria-label="Stop speaking"
+                title="Stop JOI speaking"
+              >
+                <VolumeX size={19} />
+              </button>
+            </div>
 
             <button
               className="send-message-button"

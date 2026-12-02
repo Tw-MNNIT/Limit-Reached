@@ -1,135 +1,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import api from "../services/api";
-
-const styles = {
-  page: {
-    width: "100%",
-    maxWidth: "1200px",
-    margin: "0 auto",
-    padding: "28px 24px",
-    boxSizing: "border-box",
-    color: "var(--text-primary, inherit)"
-  },
-  header: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: "16px",
-    marginBottom: "28px"
-  },
-  subtitle: {
-    margin: "7px 0 0",
-    opacity: 0.7,
-    fontSize: "14px"
-  },
-  refresh: {
-    padding: "10px 16px",
-    borderRadius: "9px",
-    border: "1px solid var(--border-color, #ccc)",
-    background: "var(--card-background, transparent)",
-    color: "inherit",
-    cursor: "pointer",
-    fontWeight: 600
-  },
-  stats: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-    gap: "15px",
-    marginBottom: "28px"
-  },
-  stat: {
-    padding: "19px",
-    border: "1px solid var(--border-color, #ddd)",
-    borderRadius: "13px",
-    background: "var(--card-background, transparent)"
-  },
-  statLabel: {
-    fontSize: "13px",
-    opacity: 0.7,
-    marginBottom: "9px"
-  },
-  statValue: {
-    fontSize: "27px",
-    fontWeight: 700
-  },
-  toolbar: {
-    display: "flex",
-    gap: "9px",
-    flexWrap: "wrap",
-    marginBottom: "20px"
-  },
-  tab: {
-    border: "1px solid var(--border-color, #ccc)",
-    borderRadius: "9px",
-    padding: "9px 15px",
-    background: "transparent",
-    color: "inherit",
-    cursor: "pointer",
-    fontSize: "13px",
-    fontWeight: 600
-  },
-  activeTab: {
-    background: "var(--accent-color, #635bdb)",
-    color: "#fff",
-    borderColor: "transparent"
-  },
-  grid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))",
-    gap: "16px",
-    alignItems: "start"
-  },
-  panel: {
-    border: "1px solid var(--border-color, #ddd)",
-    borderRadius: "13px",
-    padding: "18px",
-    background: "var(--card-background, transparent)",
-    minWidth: 0
-  },
-  panelTitle: {
-    fontSize: "17px",
-    fontWeight: 700,
-    margin: "0 0 15px"
-  },
-  item: {
-    padding: "13px 0",
-    borderTop: "1px solid var(--border-color, #ddd)",
-    overflowWrap: "anywhere"
-  },
-  itemTitle: {
-    fontSize: "14px",
-    fontWeight: 650,
-    margin: "0 0 6px"
-  },
-  detail: {
-    fontSize: "13px",
-    lineHeight: 1.55,
-    opacity: 0.75,
-    margin: "5px 0"
-  },
-  tag: {
-    display: "inline-block",
-    fontSize: "11px",
-    padding: "4px 8px",
-    borderRadius: "20px",
-    border: "1px solid var(--border-color, #ccc)",
-    margin: "5px 5px 0 0"
-  },
-  empty: {
-    padding: "22px 10px",
-    textAlign: "center",
-    opacity: 0.65,
-    fontSize: "13px"
-  },
-  message: {
-    padding: "14px 16px",
-    borderRadius: "10px",
-    marginBottom: "18px",
-    fontSize: "13px"
-  }
-};
+import "./Tools.css";
 
 function formatDate(value, timezone = "Asia/Kolkata") {
   if (!value) return "Date not set";
@@ -153,40 +25,46 @@ function Status({ value }) {
   const normalized = (value || "unknown").toLowerCase();
 
   return (
-    <span style={styles.tag}>
+    <span className="tools-tag">
       {normalized.replaceAll("_", " ")}
     </span>
   );
 }
 
 function EmptyState({ children }) {
-  return <div style={styles.empty}>{children}</div>;
+  return <div className="tools-empty">{children}</div>;
 }
 
 function NotesPanel({ notes }) {
   return (
-    <section style={styles.panel}>
-      <h2 style={styles.panelTitle}>📝 Notes ({notes.length})</h2>
+    <section className="tools-panel">
+      <h2 className="tools-panel-title">
+        <span>📝</span> Notes
+        <span className="tools-count">{notes.length}</span>
+      </h2>
 
       {notes.length === 0 ? (
-        <EmptyState>No notes saved yet. Ask JOI to create one in chat.</EmptyState>
+        <EmptyState>
+          No notes saved yet. Ask JOI to create one in chat.
+        </EmptyState>
       ) : (
         notes.map((note) => (
-          <article key={note._id} style={styles.item}>
-            <h3 style={styles.itemTitle}>{note.title}</h3>
-            <p style={styles.detail}>
+          <article key={note._id} className="tools-item">
+            <h3 className="tools-item-title">{note.title}</h3>
+
+            <p className="tools-detail">
               {note.content.length > 220
                 ? `${note.content.slice(0, 220)}…`
                 : note.content}
             </p>
 
             {note.tags?.map((tag, index) => (
-              <span key={`${note._id}-${index}`} style={styles.tag}>
+              <span key={`${note._id}-${index}`} className="tools-tag">
                 {tag}
               </span>
             ))}
 
-            <p style={styles.detail}>
+            <p className="tools-detail tools-date">
               Updated: {formatDate(note.updatedAt)}
             </p>
           </article>
@@ -198,21 +76,26 @@ function NotesPanel({ notes }) {
 
 function RemindersPanel({ reminders }) {
   return (
-    <section style={styles.panel}>
-      <h2 style={styles.panelTitle}>🔔 Reminders ({reminders.length})</h2>
+    <section className="tools-panel">
+      <h2 className="tools-panel-title">
+        <span>🔔</span> Reminders
+        <span className="tools-count">{reminders.length}</span>
+      </h2>
 
       {reminders.length === 0 ? (
-        <EmptyState>No reminders yet. Ask JOI to create one in chat.</EmptyState>
+        <EmptyState>
+          No reminders yet. Ask JOI to create one in chat.
+        </EmptyState>
       ) : (
         reminders.map((reminder) => (
-          <article key={reminder._id} style={styles.item}>
-            <h3 style={styles.itemTitle}>{reminder.title}</h3>
+          <article key={reminder._id} className="tools-item">
+            <h3 className="tools-item-title">{reminder.title}</h3>
 
             {reminder.description && (
-              <p style={styles.detail}>{reminder.description}</p>
+              <p className="tools-detail">{reminder.description}</p>
             )}
 
-            <p style={styles.detail}>
+            <p className="tools-detail tools-date">
               Due: {formatDate(reminder.dueAt, reminder.timezone)}
             </p>
 
@@ -226,32 +109,39 @@ function RemindersPanel({ reminders }) {
 
 function SchedulesPanel({ schedules }) {
   return (
-    <section style={styles.panel}>
-      <h2 style={styles.panelTitle}>📅 Schedule ({schedules.length})</h2>
+    <section className="tools-panel">
+      <h2 className="tools-panel-title">
+        <span>📅</span> Schedule
+        <span className="tools-count">{schedules.length}</span>
+      </h2>
 
       {schedules.length === 0 ? (
-        <EmptyState>No scheduled events yet. Ask JOI to schedule one in chat.</EmptyState>
+        <EmptyState>
+          No scheduled events yet. Ask JOI to schedule one in chat.
+        </EmptyState>
       ) : (
         schedules.map((schedule) => (
-          <article key={schedule._id} style={styles.item}>
-            <h3 style={styles.itemTitle}>{schedule.title}</h3>
+          <article key={schedule._id} className="tools-item">
+            <h3 className="tools-item-title">{schedule.title}</h3>
 
             {schedule.description && (
-              <p style={styles.detail}>{schedule.description}</p>
+              <p className="tools-detail">{schedule.description}</p>
             )}
 
-            <p style={styles.detail}>
+            <p className="tools-detail tools-date">
               Starts: {formatDate(schedule.startAt, schedule.timezone)}
             </p>
 
             {schedule.endAt && (
-              <p style={styles.detail}>
+              <p className="tools-detail tools-date">
                 Ends: {formatDate(schedule.endAt, schedule.timezone)}
               </p>
             )}
 
             {schedule.location && (
-              <p style={styles.detail}>Location: {schedule.location}</p>
+              <p className="tools-detail">
+                Location: {schedule.location}
+              </p>
             )}
 
             <Status value={schedule.status} />
@@ -287,7 +177,8 @@ export default function Tools() {
 
       if (!response.data?.success || !response.data?.data) {
         throw new Error(
-          response.data?.message || "The server returned an invalid response."
+          response.data?.message ||
+          "The server returned an invalid response."
         );
       }
 
@@ -317,83 +208,116 @@ export default function Tools() {
   ];
 
   return (
-    <main style={styles.page}>
-      <header style={styles.header}>
-        <div>
-          <h1 style={{ margin: 0, fontSize: "26px" }}>Your Tools</h1>
-          <p style={styles.subtitle}>
-            Manage and view the information JOI saves for you.
+    <main className="section-page tools-page">
+
+      {/* HEADER */}
+      <header className="tools-header">
+        <div className="tools-heading">
+          <div className="tools-eyebrow">
+            <span className="tools-eyebrow-dot" />
+            YOUR PERSONAL WORKSPACE
+          </div>
+
+          <h1 className="tools-title">Your Tools</h1>
+
+          <p className="tools-subtitle">
+            Everything JOI saves and organizes for you, all in one place.
           </p>
         </div>
 
         <button
           type="button"
-          style={styles.refresh}
+          className="tools-refresh"
           onClick={loadTools}
           disabled={loading}
         >
-          {loading ? "Loading..." : "↻ Refresh"}
+          <span className={loading ? "tools-refresh-icon spinning" : "tools-refresh-icon"}>
+            ↻
+          </span>
+          {loading ? "Loading..." : "Refresh"}
         </button>
       </header>
 
+      {/* ERROR */}
       {error && (
-        <div
-          role="alert"
-          style={{
-            ...styles.message,
-            color: "#d65a5a",
-            border: "1px solid currentColor"
-          }}
-        >
-          {error}
-          <button
-            type="button"
-            onClick={loadTools}
-            style={{ ...styles.tab, marginLeft: "12px" }}
-          >
+        <div className="tools-message" role="alert">
+          <span>{error}</span>
+
+          <button type="button" onClick={loadTools}>
             Try again
           </button>
         </div>
       )}
 
-      <div style={styles.stats}>
-        <div style={styles.stat}>
-          <div style={styles.statLabel}>Saved notes</div>
-          <div style={styles.statValue}>{data.counts.notes}</div>
+      {/* STATISTICS */}
+      <section className="tools-stats">
+
+        <div className="tools-stat">
+          <div className="tools-stat-top">
+            <span className="tools-stat-icon notes-icon">✎</span>
+            <span className="tools-stat-label">SAVED NOTES</span>
+          </div>
+          <div className="tools-stat-value">{data.counts.notes}</div>
+          <div className="tools-stat-caption">Your stored knowledge</div>
         </div>
 
-        <div style={styles.stat}>
-          <div style={styles.statLabel}>Pending reminders</div>
-          <div style={styles.statValue}>{data.counts.pendingReminders}</div>
+        <div className="tools-stat">
+          <div className="tools-stat-top">
+            <span className="tools-stat-icon reminders-icon">◷</span>
+            <span className="tools-stat-label">PENDING REMINDERS</span>
+          </div>
+          <div className="tools-stat-value">
+            {data.counts.pendingReminders}
+          </div>
+          <div className="tools-stat-caption">Things to remember</div>
         </div>
 
-        <div style={styles.stat}>
-          <div style={styles.statLabel}>Scheduled events</div>
-          <div style={styles.statValue}>{data.counts.upcomingSchedules}</div>
+        <div className="tools-stat">
+          <div className="tools-stat-top">
+            <span className="tools-stat-icon schedules-icon">▦</span>
+            <span className="tools-stat-label">SCHEDULED EVENTS</span>
+          </div>
+          <div className="tools-stat-value">
+            {data.counts.upcomingSchedules}
+          </div>
+          <div className="tools-stat-caption">Coming up in your schedule</div>
         </div>
-      </div>
 
-      <nav style={styles.toolbar} aria-label="Filter tools">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActiveTab(tab.id)}
-            style={{
-              ...styles.tab,
-              ...(activeTab === tab.id ? styles.activeTab : {})
-            }}
-            aria-pressed={activeTab === tab.id}
-          >
-            {tab.label}
-          </button>
-        ))}
+      </section>
+
+      {/* FILTER TABS */}
+      <nav className="tools-toolbar" aria-label="Filter tools">
+        <div className="tools-toolbar-heading">
+          <h2>Saved information</h2>
+          <p>Browse your notes, reminders and schedules.</p>
+        </div>
+
+        <div className="tools-tabs">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`tools-tab ${
+                activeTab === tab.id ? "active" : ""
+              }`}
+              aria-pressed={activeTab === tab.id}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </nav>
 
+      {/* CONTENT */}
       {loading && !error ? (
-        <EmptyState>Loading your saved tools...</EmptyState>
+        <EmptyState>
+          <span className="tools-loading-symbol">✧</span>
+          <p>Loading your saved tools...</p>
+        </EmptyState>
       ) : (
-        <div style={styles.grid}>
+        <div className="tools-grid">
+
           {(activeTab === "all" || activeTab === "notes") && (
             <NotesPanel notes={data.notes} />
           )}
@@ -405,8 +329,15 @@ export default function Tools() {
           {(activeTab === "all" || activeTab === "schedules") && (
             <SchedulesPanel schedules={data.schedules} />
           )}
+
         </div>
       )}
+
+      <div className="tools-footer">
+        <span className="tools-footer-star">✧</span>
+        Organized with JOI
+      </div>
+
     </main>
   );
 }

@@ -1,0 +1,1106 @@
+
+/* ==========================================
+   JOI — COSMIC MEMORY BANK
+========================================== */
+
+.memory-page {
+  --memory-bg: rgba(10, 17, 39, 0.78);
+  --memory-panel: rgba(15, 25, 53, 0.76);
+  --memory-panel-hover: rgba(23, 37, 73, 0.9);
+  --memory-border: rgba(137, 164, 235, 0.16);
+  --memory-text: #edf2ff;
+  --memory-muted: #91a1c3;
+  --memory-cyan: #70d9e8;
+  --memory-violet: #a99aff;
+
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  padding: 34px;
+  color: var(--memory-text);
+  background: transparent !important;
+  overflow-x: hidden;
+}
+
+.memory-page,
+.memory-page * {
+  box-sizing: border-box;
+}
+
+.memory-page button,
+.memory-page input,
+.memory-page textarea,
+.memory-page select {
+  font: inherit;
+}
+
+.memory-page button {
+  cursor: pointer;
+}
+
+.memory-page button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* ==========================================
+   HEADER
+========================================== */
+
+.memory-page .memory-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 22px;
+  margin-bottom: 28px;
+}
+
+.memory-page .memory-heading {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.memory-page .memory-heading > svg {
+  color: var(--memory-cyan);
+  filter: drop-shadow(0 0 12px rgba(112, 217, 232, 0.35));
+}
+
+.memory-page .memory-heading h1 {
+  margin: 0;
+  color: #f2f5ff;
+  font-size: clamp(25px, 3vw, 33px);
+  font-weight: 700;
+  letter-spacing: -0.8px;
+}
+
+.memory-page .memory-header > div:first-child > p {
+  margin: 9px 0 0;
+  color: var(--memory-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.memory-page .memory-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+/* Shared buttons */
+
+.memory-page .memory-primary-btn,
+.memory-page .memory-danger-btn,
+.memory-page .memory-cancel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 0 17px;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 650;
+  transition: 0.22s ease;
+}
+
+.memory-page .memory-primary-btn {
+  color: #071321;
+  border: 1px solid rgba(126, 220, 240, 0.65);
+  background: linear-gradient(115deg, #77dce8, #9cafff);
+  box-shadow: 0 5px 22px rgba(87, 166, 226, 0.16);
+}
+
+.memory-page .memory-primary-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 27px rgba(87, 166, 226, 0.3);
+}
+
+.memory-page .memory-danger-btn {
+  color: #ff9cae;
+  border: 1px solid rgba(255, 111, 139, 0.25);
+  background: rgba(135, 43, 73, 0.16);
+}
+
+.memory-page .memory-danger-btn:hover {
+  background: rgba(166, 48, 83, 0.28);
+  border-color: rgba(255, 111, 139, 0.45);
+}
+
+.memory-page .memory-cancel-btn {
+  color: #c0cbe3;
+  border: 1px solid var(--memory-border);
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.memory-page .memory-cancel-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* ==========================================
+   STATISTICS
+========================================== */
+
+.memory-page .memory-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 15px;
+  margin-bottom: 23px;
+}
+
+.memory-page .memory-stat-card {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  min-height: 105px;
+  padding: 20px;
+  border: 1px solid var(--memory-border);
+  border-radius: 17px;
+
+  background:
+    linear-gradient(
+      135deg,
+      rgba(27, 43, 83, 0.74),
+      rgba(12, 20, 45, 0.86)
+    );
+
+  box-shadow: 0 10px 35px rgba(0, 0, 0, 0.12);
+  backdrop-filter: blur(16px);
+  transition: 0.25s ease;
+}
+
+.memory-page .memory-stat-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(112, 217, 232, 0.3);
+  background: var(--memory-panel-hover);
+}
+
+.memory-page .memory-stat-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  color: var(--memory-cyan);
+  background: rgba(91, 175, 216, 0.12);
+  border: 1px solid rgba(112, 217, 232, 0.13);
+}
+
+.memory-page .memory-stat-card:nth-child(2) .memory-stat-icon {
+  color: #88e5c1;
+  background: rgba(75, 191, 147, 0.1);
+}
+
+.memory-page .memory-stat-card:nth-child(3) .memory-stat-icon {
+  color: #b7a4ff;
+  background: rgba(147, 115, 232, 0.12);
+}
+
+.memory-page .memory-stat-card:nth-child(4) .memory-stat-icon {
+  color: #f0c68e;
+  background: rgba(211, 161, 91, 0.1);
+}
+
+.memory-page .memory-stat-card p {
+  margin: 0 0 6px;
+  color: var(--memory-muted);
+  font-size: 12px;
+}
+
+.memory-page .memory-stat-card h2 {
+  margin: 0;
+  color: #f1f4ff;
+  font-size: 25px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================
+   SEARCH AND FILTERS
+========================================== */
+
+.memory-page .memory-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 20px;
+  padding: 13px;
+  border: 1px solid var(--memory-border);
+  border-radius: 15px;
+  background: rgba(11, 19, 43, 0.72);
+  backdrop-filter: blur(15px);
+}
+
+.memory-page .memory-search {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 150px;
+  gap: 11px;
+  padding: 0 13px;
+  height: 43px;
+  border: 1px solid rgba(137, 164, 235, 0.12);
+  border-radius: 10px;
+  color: #8297c3;
+  background: rgba(5, 12, 29, 0.6);
+}
+
+.memory-page .memory-search:focus-within {
+  border-color: rgba(112, 217, 232, 0.55);
+  box-shadow: 0 0 0 3px rgba(112, 217, 232, 0.07);
+}
+
+.memory-page .memory-search input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  color: var(--memory-text);
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 13px;
+}
+
+.memory-page .memory-search input::placeholder {
+  color: #7383a5;
+}
+
+.memory-page .memory-toolbar > select {
+  width: 170px;
+  height: 43px;
+  padding: 0 12px;
+  color: #dce6ff;
+  border: 1px solid var(--memory-border);
+  border-radius: 10px;
+  outline: none;
+  background: #111d3a;
+  font-size: 13px;
+}
+
+.memory-page select option {
+  color: #eaf0ff;
+  background: #111b35;
+}
+
+.memory-page .memory-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 41px;
+  padding: 0 12px;
+  color: #a8b7d8;
+  border: 1px solid var(--memory-border);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  transition: 0.2s ease;
+}
+
+.memory-page .memory-icon-btn:hover,
+.memory-page .memory-icon-btn.selected {
+  color: var(--memory-cyan);
+  border-color: rgba(112, 217, 232, 0.35);
+  background: rgba(69, 153, 194, 0.12);
+}
+
+/* ==========================================
+   MAIN CONTENT AND FOLDERS
+========================================== */
+
+.memory-page .memory-content {
+  display: grid;
+  grid-template-columns: 245px minmax(0, 1fr);
+  align-items: start;
+  gap: 19px;
+}
+
+.memory-page .memory-folders {
+  min-width: 0;
+  padding: 17px 12px;
+  border: 1px solid var(--memory-border);
+  border-radius: 16px;
+  background: rgba(12, 20, 45, 0.8);
+  backdrop-filter: blur(17px);
+}
+
+.memory-page .memory-folder-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 5px 14px;
+  border-bottom: 1px solid rgba(137, 164, 235, 0.12);
+  margin-bottom: 11px;
+}
+
+.memory-page .memory-folder-heading h3 {
+  margin: 0;
+  color: #e6edff;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.memory-page .memory-folder-heading .memory-icon-btn {
+  min-height: 32px;
+  width: 34px;
+  padding: 0;
+}
+
+.memory-page .memory-folder-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 42px;
+  gap: 9px;
+  margin-bottom: 4px;
+  padding: 0 10px;
+  color: #9caccd;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 12.5px;
+  text-align: left;
+  transition: 0.2s ease;
+}
+
+.memory-page .memory-folder-item > svg {
+  flex-shrink: 0;
+}
+
+.memory-page .memory-folder-item:hover,
+.memory-page .memory-folder-item.selected {
+  color: #bceef7;
+  border-color: rgba(112, 217, 232, 0.13);
+  background: rgba(78, 160, 200, 0.11);
+}
+
+.memory-page .memory-folder-item.selected > svg {
+  color: var(--memory-cyan);
+}
+
+.memory-page .memory-folder-item > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memory-page .memory-folder-select {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  gap: 9px;
+  height: 38px;
+  padding: 0;
+  color: inherit;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.memory-page .memory-folder-select span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memory-page .memory-folder-manage {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  color: #7f91b5;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  opacity: 0.65;
+}
+
+.memory-page .memory-folder-manage:hover {
+  color: var(--memory-cyan);
+  background: rgba(112, 217, 232, 0.1);
+  opacity: 1;
+}
+
+/* Folder creation */
+
+.memory-page .folder-create-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 4px 13px;
+}
+
+.memory-page .folder-create-form input {
+  width: 100%;
+  min-width: 0;
+  height: 37px;
+  padding: 0 10px;
+  color: #edf2ff;
+  border: 1px solid var(--memory-border);
+  border-radius: 8px;
+  outline: none;
+  background: rgba(5, 12, 29, 0.8);
+  font-size: 12px;
+}
+
+.memory-page .folder-create-form button {
+  height: 34px;
+  color: #071321;
+  border: 0;
+  border-radius: 8px;
+  background: linear-gradient(110deg, #77dce8, #9cafff);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* ==========================================
+   MEMORY LIST
+========================================== */
+
+.memory-page .memory-list {
+  min-width: 0;
+  min-height: 420px;
+  padding: 20px;
+  border: 1px solid var(--memory-border);
+  border-radius: 17px;
+  background: rgba(10, 18, 41, 0.67);
+  backdrop-filter: blur(14px);
+}
+
+.memory-page .memory-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 19px;
+}
+
+.memory-page .memory-list-heading h2 {
+  margin: 0 0 5px;
+  color: #eef3ff;
+  font-size: 19px;
+  font-weight: 680;
+}
+
+.memory-page .memory-list-heading p {
+  margin: 0;
+  color: var(--memory-muted);
+  font-size: 12px;
+}
+
+.memory-page .memory-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+/* ==========================================
+   MEMORY CARDS
+========================================== */
+
+.memory-page .memory-card {
+  position: relative;
+  min-width: 0;
+  min-height: 185px;
+  padding: 17px;
+  overflow: hidden;
+  border: 1px solid rgba(137, 164, 235, 0.14);
+  border-radius: 14px;
+
+  background:
+    radial-gradient(
+      ellipse at 100% 0%,
+      rgba(76, 105, 179, 0.12),
+      transparent 45%
+    ),
+    linear-gradient(
+      145deg,
+      rgba(23, 35, 70, 0.83),
+      rgba(11, 19, 43, 0.91)
+    );
+
+  transition:
+    transform 0.25s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.memory-page .memory-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(112, 217, 232, 0.3);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.2);
+}
+
+.memory-page .memory-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 15px;
+}
+
+.memory-page .memory-card-labels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.memory-page .memory-category,
+.memory-page .memory-timeline-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 23px;
+  padding: 3px 9px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 650;
+  text-transform: capitalize;
+}
+
+.memory-page .memory-category {
+  color: #a9c8ff;
+  border: 1px solid rgba(113, 158, 239, 0.2);
+  background: rgba(82, 130, 205, 0.12);
+}
+
+.memory-page .memory-timeline-status.current {
+  color: #83e2bd;
+  background: rgba(69, 185, 133, 0.1);
+}
+
+.memory-page .memory-timeline-status.historical {
+  color: #c3b3ff;
+  background: rgba(145, 111, 219, 0.13);
+}
+
+.memory-page .memory-timeline-status.conflict {
+  color: #ffadbb;
+  background: rgba(211, 81, 112, 0.12);
+}
+
+.memory-page .memory-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.memory-page .memory-actions button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: #8799bd;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  transition: 0.2s ease;
+}
+
+.memory-page .memory-actions button:hover {
+  color: var(--memory-cyan);
+  background: rgba(112, 217, 232, 0.1);
+}
+
+.memory-page .memory-actions button:last-child:hover {
+  color: #ff9cae;
+  background: rgba(255, 111, 139, 0.1);
+}
+
+.memory-page .memory-card h3 {
+  margin: 0 0 8px;
+  color: #edf2ff;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.memory-page .memory-card > p {
+  margin: 0;
+  color: #9eaccb;
+  font-size: 12.5px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.memory-page .memory-card-footer {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 17px;
+  padding-top: 11px;
+  border-top: 1px solid rgba(137, 164, 235, 0.1);
+  color: #879abc;
+  font-size: 11px;
+}
+
+.memory-page .memory-card-footer svg {
+  color: var(--memory-violet);
+}
+
+.memory-page .memory-timeline-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 9px;
+  color: #788aaa;
+  font-size: 10px;
+}
+
+/* ==========================================
+   LOADING AND EMPTY STATES
+========================================== */
+
+.memory-page .memory-status {
+  padding: 55px 15px;
+  color: #9caccd;
+  font-size: 14px;
+  text-align: center;
+}
+
+.memory-page .memory-error {
+  color: #ff9cae;
+}
+
+.memory-page .memory-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 340px;
+  padding: 30px;
+  text-align: center;
+}
+
+.memory-page .memory-empty > svg {
+  margin-bottom: 17px;
+  color: var(--memory-cyan);
+  filter: drop-shadow(0 0 16px rgba(112, 217, 232, 0.25));
+}
+
+.memory-page .memory-empty h3 {
+  margin: 0 0 8px;
+  color: #eaf0ff;
+  font-size: 19px;
+}
+
+.memory-page .memory-empty p {
+  max-width: 390px;
+  margin: 0 0 20px;
+  color: var(--memory-muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+/* ==========================================
+   PAGINATION
+========================================== */
+
+.memory-page .memory-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 24px;
+  padding-top: 17px;
+  border-top: 1px solid rgba(137, 164, 235, 0.13);
+}
+
+.memory-page .memory-page-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 12px;
+  color: #b8c7e6;
+  border: 1px solid var(--memory-border);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.035);
+  font-size: 12px;
+  transition: 0.2s ease;
+}
+
+.memory-page .memory-page-btn:not(:disabled):hover {
+  color: var(--memory-cyan);
+  border-color: rgba(112, 217, 232, 0.35);
+  background: rgba(112, 217, 232, 0.08);
+}
+
+.memory-page .memory-page-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: #aebddd;
+  font-size: 12px;
+}
+
+.memory-page .memory-page-info strong {
+  color: #e9f1ff;
+}
+
+.memory-page .memory-page-total {
+  color: #7789ac;
+  font-size: 10px;
+}
+
+/* ==========================================
+   MODALS
+========================================== */
+
+.memory-page .memory-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  overflow-y: auto;
+
+  background: rgba(2, 5, 16, 0.78);
+  backdrop-filter: blur(10px);
+  animation: memory-overlay-in 0.2s ease;
+}
+
+.memory-page .memory-modal {
+  width: min(100%, 510px);
+  max-height: min(90vh, 780px);
+  overflow-y: auto;
+  padding: 25px;
+
+  color: #edf2ff;
+  border: 1px solid rgba(139, 166, 237, 0.25);
+  border-radius: 19px;
+
+  background:
+    radial-gradient(
+      ellipse at 100% 0%,
+      rgba(86, 86, 173, 0.15),
+      transparent 48%
+    ),
+    #101a36;
+
+  box-shadow: 0 25px 90px rgba(0, 0, 0, 0.55);
+  animation: memory-modal-in 0.25s ease;
+}
+
+.memory-page .memory-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 23px;
+}
+
+.memory-page .memory-modal-header h2 {
+  margin: 0;
+  color: #f0f4ff;
+  font-size: 21px;
+}
+
+.memory-page .memory-modal-header > button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  color: #a5b5d5;
+  border: 1px solid var(--memory-border);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.memory-page .memory-modal-header > button:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.memory-page .memory-modal > label {
+  display: block;
+  margin: 16px 0 7px;
+  color: #b9c8e5;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.memory-page .memory-modal > input,
+.memory-page .memory-modal > textarea,
+.memory-page .memory-modal > select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 11px 13px;
+  color: #edf2ff;
+  border: 1px solid rgba(137, 164, 235, 0.2);
+  border-radius: 10px;
+  outline: none;
+  background: rgba(5, 11, 27, 0.72);
+  font-size: 13px;
+  transition: 0.2s ease;
+}
+
+.memory-page .memory-modal > input,
+.memory-page .memory-modal > select {
+  min-height: 43px;
+}
+
+.memory-page .memory-modal > textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.memory-page .memory-modal > input:focus,
+.memory-page .memory-modal > textarea:focus,
+.memory-page .memory-modal > select:focus {
+  border-color: rgba(112, 217, 232, 0.6);
+  box-shadow: 0 0 0 3px rgba(112, 217, 232, 0.07);
+}
+
+.memory-page .memory-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+/* Folder management */
+
+.memory-page .folder-action-switch {
+  display: flex;
+  gap: 8px;
+  padding: 5px;
+  border-radius: 10px;
+  background: rgba(3, 9, 24, 0.6);
+}
+
+.memory-page .folder-action-switch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 7px;
+  min-height: 37px;
+  color: #9caccb;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 12px;
+}
+
+.memory-page .folder-action-switch button.active {
+  color: var(--memory-cyan);
+  border-color: rgba(112, 217, 232, 0.2);
+  background: rgba(112, 217, 232, 0.1);
+}
+
+.memory-page .folder-action-switch button.active.danger {
+  color: #ff9cae;
+  border-color: rgba(255, 111, 139, 0.2);
+  background: rgba(255, 111, 139, 0.1);
+}
+
+.memory-page .folder-modal-description {
+  margin: 20px 0;
+  color: var(--memory-muted);
+  font-size: 13px;
+}
+
+.memory-page .folder-management-modal > label {
+  display: block;
+  margin: 16px 0 7px;
+  color: #b9c8e5;
+  font-size: 12px;
+}
+
+.memory-page .folder-management-modal > input {
+  width: 100%;
+  min-height: 43px;
+  padding: 11px 13px;
+  color: #edf2ff;
+  border: 1px solid rgba(137, 164, 235, 0.2);
+  border-radius: 10px;
+  outline: none;
+  background: rgba(5, 11, 27, 0.72);
+}
+
+.memory-page .folder-delete-warning {
+  padding: 25px 10px 10px;
+  text-align: center;
+}
+
+.memory-page .folder-delete-warning > svg {
+  color: #ff9cae;
+}
+
+.memory-page .folder-delete-warning h3 {
+  margin: 12px 0 8px;
+  color: #f2eaff;
+  font-size: 17px;
+}
+
+.memory-page .folder-delete-warning p {
+  margin: 0 auto;
+  max-width: 350px;
+  color: var(--memory-muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+/* ==========================================
+   ANIMATIONS
+========================================== */
+
+@keyframes memory-overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes memory-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ==========================================
+   RESPONSIVE
+========================================== */
+
+@media (max-width: 1100px) {
+  .memory-page .memory-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .memory-page .memory-content {
+    grid-template-columns: 205px minmax(0, 1fr);
+  }
+
+  .memory-page .memory-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .memory-page {
+    padding: 22px 16px;
+  }
+
+  .memory-page .memory-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .memory-page .memory-header-actions {
+    width: 100%;
+  }
+
+  .memory-page .memory-header-actions button {
+    flex: 1;
+  }
+
+  .memory-page .memory-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .memory-page .memory-search {
+    flex-basis: 100%;
+  }
+
+  .memory-page .memory-toolbar > select {
+    flex: 1;
+    width: auto;
+  }
+
+  .memory-page .memory-content {
+    grid-template-columns: 1fr;
+  }
+
+  .memory-page .memory-folders {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .memory-page .memory-folder-heading {
+    flex-basis: 100%;
+  }
+
+  .memory-page .memory-folder-item {
+    width: auto;
+    max-width: 100%;
+  }
+
+  .memory-page .memory-list {
+    padding: 15px;
+  }
+}
+
+@media (max-width: 480px) {
+  .memory-page .memory-stats-grid {
+    gap: 9px;
+  }
+
+  .memory-page .memory-stat-card {
+    min-height: 88px;
+    gap: 9px;
+    padding: 12px;
+  }
+
+  .memory-page .memory-stat-icon {
+    width: 36px;
+    height: 36px;
+  }
+
+  .memory-page .memory-stat-card p {
+    font-size: 10px;
+  }
+
+  .memory-page .memory-stat-card h2 {
+    font-size: 21px;
+  }
+
+  .memory-page .memory-card {
+    padding: 13px;
+  }
+
+  .memory-page .memory-card-top {
+    flex-direction: column;
+  }
+
+  .memory-page .memory-actions {
+    align-self: flex-end;
+  }
+
+  .memory-page .memory-pagination {
+    flex-wrap: wrap;
+  }
+
+  .memory-page .memory-page-info {
+    order: -1;
+    flex-basis: 100%;
+  }
+
+  .memory-page .memory-modal {
+    padding: 19px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .memory-page *,
+  .memory-page *::before,
+  .memory-page *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -71,10 +71,15 @@ const memorySchema = new mongoose.Schema(
       default: 3
     },
 
-    embedding: {
-      type: [Number],
-      default: []
-    },
+   embedding: {
+  type: [Number],
+  default: []
+},
+
+embeddingModel: {
+  type: String,
+  default: null
+},
 
     status: {
       type: String,

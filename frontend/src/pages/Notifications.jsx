@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import "./Notifications.css";
 import {
   Bell,
   Check,

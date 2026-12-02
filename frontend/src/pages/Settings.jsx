@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from "react";
+import "./Settings.css";
 import {
   Settings as SettingsIcon,
   Bell,
@@ -9,8 +10,13 @@ import {
   Save,
   RefreshCw,
   ShieldCheck,
-  Globe
+  Globe,
+  Volume2,
+  Languages,
+  Palette,
+  Gauge
 } from "lucide-react";
+
 import api from "../services/api";
 
 const defaultPreferences = {
@@ -19,7 +25,12 @@ const defaultPreferences = {
   scheduleNotifications: true,
   proactiveCheckIns: false,
   timezone: "Asia/Kolkata",
-  dailyNotificationLimit: 5
+  dailyNotificationLimit: 5,
+
+  voiceResponses: true,
+  speechRate: 1,
+  language: "English",
+  theme: "dark"
 };
 
 const preferenceGroups = [
@@ -71,7 +82,10 @@ export default function Settings() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [user, setUser] = useState({ name: "", email: "" });
+  const [user, setUser] = useState({
+    name: "",
+    email: ""
+  });
 
   useEffect(() => {
     let isMounted = true;
@@ -93,8 +107,14 @@ export default function Settings() {
 
         setPreferences({
           ...defaultPreferences,
-          ...(settings.notificationPreferences || {})
+          ...(settings.notificationPreferences || {}),
+          ...(settings.assistantPreferences || {})
         });
+
+        const savedTheme =
+          settings.assistantPreferences?.theme || "dark";
+
+        applyTheme(savedTheme);
       } catch (err) {
         console.error("Failed to fetch settings:", err);
 
@@ -118,6 +138,20 @@ export default function Settings() {
     };
   }, []);
 
+  function applyTheme(theme) {
+    const resolvedTheme =
+      theme === "system"
+        ? window.matchMedia("(prefers-color-scheme: light)").matches
+          ? "light"
+          : "dark"
+        : theme;
+
+    document.documentElement.setAttribute(
+      "data-theme",
+      resolvedTheme
+    );
+  }
+
   function updatePreference(key, value) {
     setPreferences((previous) => ({
       ...previous,
@@ -125,6 +159,10 @@ export default function Settings() {
     }));
 
     setSuccess("");
+
+    if (key === "theme") {
+      applyTheme(value);
+    }
   }
 
   async function saveSettings(event) {
@@ -135,12 +173,31 @@ export default function Settings() {
       setError("");
       setSuccess("");
 
-      const response = await api.patch("/settings", preferences);
+      const response = await api.patch("/settings", {
+        proactiveAssistance: preferences.proactiveAssistance,
+        reminderNotifications: preferences.reminderNotifications,
+        scheduleNotifications: preferences.scheduleNotifications,
+        proactiveCheckIns: preferences.proactiveCheckIns,
+        timezone: preferences.timezone,
+        dailyNotificationLimit: preferences.dailyNotificationLimit,
+
+        voiceResponses: preferences.voiceResponses,
+        speechRate: preferences.speechRate,
+        language: preferences.language,
+        theme: preferences.theme
+      });
+
+      const settings = response.data.settings;
 
       setPreferences({
         ...defaultPreferences,
-        ...(response.data.settings?.notificationPreferences || preferences)
+        ...(settings.notificationPreferences || {}),
+        ...(settings.assistantPreferences || {})
       });
+
+      applyTheme(
+        settings.assistantPreferences?.theme || preferences.theme
+      );
 
       setSuccess("Your settings have been saved successfully.");
     } catch (err) {
@@ -266,6 +323,150 @@ export default function Settings() {
           </section>
         ))}
 
+        {/* Voice preferences */}
+        <section className="joi-settings-section">
+          <div className="joi-settings-section-heading">
+            <h2>Voice preferences</h2>
+            <p>
+              Customize how JOI speaks to you.
+            </p>
+          </div>
+
+          <div className="joi-settings-options">
+            <div className="joi-settings-option">
+              <div className="joi-settings-option-icon">
+                <Volume2 size={19} />
+              </div>
+
+              <div className="joi-settings-option-content">
+                <h3>Voice responses</h3>
+                <p>
+                  Allow JOI to read responses aloud when you use the Listen feature.
+                </p>
+              </div>
+
+              <label className="joi-settings-toggle">
+                <input
+                  type="checkbox"
+                  checked={preferences.voiceResponses}
+                  onChange={(event) =>
+                    updatePreference(
+                      "voiceResponses",
+                      event.target.checked
+                    )
+                  }
+                />
+
+                <span className="joi-settings-toggle-slider" />
+              </label>
+            </div>
+
+            <div className="joi-settings-option">
+              <div className="joi-settings-option-icon">
+                <Gauge size={19} />
+              </div>
+
+              <div className="joi-settings-option-content">
+                <h3>Speech speed</h3>
+                <p>
+                  Adjust how quickly JOI speaks.
+                </p>
+              </div>
+
+              <div className="joi-settings-control">
+                <strong>
+                  {preferences.speechRate.toFixed(1)}x
+                </strong>
+
+                <input
+                  type="range"
+                  min="0.5"
+                  max="1.5"
+                  step="0.1"
+                  value={preferences.speechRate}
+                  onChange={(event) =>
+                    updatePreference(
+                      "speechRate",
+                      Number(event.target.value)
+                    )
+                  }
+                />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Language preferences */}
+        <section className="joi-settings-section">
+          <div className="joi-settings-section-heading">
+            <h2>Language preferences</h2>
+            <p>
+              Choose your preferred language for JOI's responses.
+            </p>
+          </div>
+
+          <div className="joi-settings-option">
+            <div className="joi-settings-option-icon">
+              <Languages size={19} />
+            </div>
+
+            <div className="joi-settings-option-content">
+              <h3>Preferred language</h3>
+              <p>
+                Your language preference for conversations.
+              </p>
+            </div>
+
+            <select
+              className="joi-settings-select"
+              value={preferences.language}
+              onChange={(event) =>
+                updatePreference("language", event.target.value)
+              }
+            >
+              <option value="English">English</option>
+              <option value="Hindi">Hindi</option>
+              <option value="Hinglish">Hinglish</option>
+            </select>
+          </div>
+        </section>
+
+        {/* Appearance */}
+        <section className="joi-settings-section">
+          <div className="joi-settings-section-heading">
+            <h2>Appearance</h2>
+            <p>
+              Choose how the JOI interface looks.
+            </p>
+          </div>
+
+          <div className="joi-settings-option">
+            <div className="joi-settings-option-icon">
+              <Palette size={19} />
+            </div>
+
+            <div className="joi-settings-option-content">
+              <h3>Theme</h3>
+              <p>
+                Select your preferred interface theme.
+              </p>
+            </div>
+
+            <select
+              className="joi-settings-select"
+              value={preferences.theme}
+              onChange={(event) =>
+                updatePreference("theme", event.target.value)
+              }
+            >
+              <option value="dark">Dark</option>
+              <option value="light">Light</option>
+              <option value="system">System default</option>
+            </select>
+          </div>
+        </section>
+
+        {/* Regional preferences */}
         <section className="joi-settings-section">
           <div className="joi-settings-section-heading">
             <h2>Regional preferences</h2>
